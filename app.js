@@ -9479,6 +9479,12 @@ function strategicRoleCardText(card) {
     return value;
 }
 
+function isVanillaCreatureCard(card) {
+    if (!/\bcreature\b/i.test(String(card?.type_line || ''))) return false;
+    const oracle = String(card?.oracle_text || (card?.card_faces || []).map(face => face?.oracle_text || '').join(' ') || '').trim();
+    return !oracle && !(Array.isArray(card?.keywords) && card.keywords.some(Boolean));
+}
+
 function strategicRoleFunctions(parsedEffects) {
     return (parsedEffects || [])
         .filter(e => e && e.canonical)
@@ -26400,7 +26406,15 @@ async function scoreCardBatch({
         __structuralDetailTimings.mechanicalPairingMs += __scoreNow() - __detailStageStartedAt;
         __detailStageStartedAt = __scoreNow();
 
-        card.mechanicalScore = bestMechanical.mechanical;
+        const vanillaCreatureSimilarity = (isVanillaCreatureCard(sourceCard) || isVanillaCreatureCard(card))
+            ? calculateVanillaCreatureSimilarity(sourceCard, card)
+            : 0;
+        card.vanillaCreatureSimilarityScore = vanillaCreatureSimilarity;
+        // Empty Oracle text produces no parsed effects, so the ordinary mechanical graph has no
+        // evidence to compare. Keep vanilla creatures searchable using their printed creature
+        // profile (type, colors, mana value, power, and toughness) instead of assigning them zero.
+        card.mechanicalScore = Math.max(bestMechanical.mechanical, vanillaCreatureSimilarity);
+        bestMechanical.functional = Math.max(bestMechanical.functional, vanillaCreatureSimilarity);
         Object.assign(card, classifyMechanicRankingTier(
             sourceMechanicalGraph,
             candidateMechanicalGraph,
@@ -31451,6 +31465,23 @@ function calculateCardProximityScore(sourceCard, candidateCard) {
         weight += 0.25;
     }
     return weight > 0 ? Math.max(0, Math.min(1, score / weight)) : 0;
+}
+
+function calculateVanillaCreatureSimilarity(sourceCard, candidateCard) {
+    if (!/\bcreature\b/i.test(String(sourceCard?.type_line || '')) || !/\bcreature\b/i.test(String(candidateCard?.type_line || ''))) return 0;
+    let statTotal = 0;
+    let statCount = 0;
+    for (const stat of ['power', 'toughness']) {
+        const left = Number(sourceCard?.[stat]);
+        const right = Number(candidateCard?.[stat]);
+        if (Number.isFinite(left) && Number.isFinite(right)) {
+            statTotal += Math.max(0, 1 - Math.abs(left - right) / 6);
+            statCount++;
+        }
+    }
+    const statLine = statCount ? statTotal / statCount : 0;
+    const printedSimilarity = calculateCardProximityScore(sourceCard, candidateCard);
+    return Math.max(0, Math.min(1, statLine * 0.55 + printedSimilarity * 0.45));
 }
 
 function getRankingScoreForCriteria(card, criteria) {
