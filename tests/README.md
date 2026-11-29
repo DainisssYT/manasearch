@@ -11,6 +11,7 @@ node --check --input-type=module < app.js
 node tests/run-static-regression.cjs
 node tests/run-core-unit-regression.cjs
 node tests/run-card-benchmark-data.cjs
+node tests/run-scoring-baseline-data.cjs
 ```
 
 ## 2. Full browser regression + performance benchmark
@@ -58,17 +59,18 @@ node tests/run-card-benchmark-data.cjs
 The browser runner loads the JSON fixture and passes it to `runManaSearchRealCardBenchmarkSuite`, which uses production parsing, repeatability annotation, profile construction, and scoring. It also executes the 12-case `runLocalBenchmarkInApp()` end-to-end retrieval/ranking benchmark with bundled local assets, then verifies that the developer inspector captures request-scoped progress, stream/preview events, run outcomes, and a real run-to-run comparison. Fixture card pages are provenance links only; the tests are deterministic/offline and do not fetch card data during runs. When modifying a card Oracle-text fixture, recheck its linked reference page and retain the card source URL.
 
 
-### Balanced scoring baseline (before changing weights)
+### Balanced scoring and strategic-role baselines
 
-The branch adds `tests/fixtures/mtg-scoring-baseline.json`: eight four-candidate scenarios with an exact 8-per-class balance across:
-- same mechanic,
-- same deck role through a different mechanic,
-- surface-only similarity (shared wording, type, or stats),
-- poor match.
+The fixture `tests/fixtures/mtg-scoring-baseline.json` contains two complementary, manually labeled sets:
 
-Four scenarios express a mechanic-equivalence goal and four express a deck-role goal. The set includes an explicit same-power/toughness creature decoy (Llanowar Elves vs. Soul Warden). Candidate labels are curated expectations; the baseline runner does not enforce guessed score thresholds or alter production weights. Channel ranks use competition ranking only among candidates with positive evidence; a zero score is recorded as no rank (no evidence), rather than a misleading tie for first place.
+- Eight four-candidate scenarios with an exact 8-per-class balance across **same mechanic**, **same role/different mechanic**, **surface-only**, and **poor match**. Four scenarios are mechanic-equivalence queries and four are deck-role queries. It includes a same-power/toughness creature decoy (Llanowar Elves vs. Soul Warden).
+- Sixteen explicit strategic-role pairs, with two positive matches and two negative controls for each of **mana acceleration**, **repeatable card advantage**, **token production**, and **sacrifice outlets**. The pair rationales explain why different mechanics fill a similar deck role, or why similar-looking text does not.
 
-The browser regression runner executes the existing production parser and scoring helpers for each source/candidate pair and records separate **mechanical**, **functional**, **strategic-role**, and (where both cards are creatures with known stats) **creature-stat** scores. It measures creature Power/Toughness similarity independently from **type-line similarity**, full **card proximity** (only when both cards have mana value and color metadata), and the existing composite vanilla-creature helper, so incomplete fixture metadata cannot make an unavailable channel look like a real score. It records competition ranks within each four-candidate scenario, preferred-candidate ranks by query intent, parse profiles, and grouped metrics by label. The full 12-scenario live retrieval benchmark remains a separate end-to-end measure.
+These labels are curated expectations, not guessed score thresholds. The browser runner records the existing strategic-role score for each role pair as a baseline; it does not tune scoring weights. The broader four-class scenarios keep separate mechanical, functional, strategic-role, creature-stat, type-line, and card-proximity channels so improvements in one kind of relevance cannot hide regressions in another.
+
+Strategic-role profiles now retain multiple supported labels rather than truncating to four. Each role includes an independent confidence estimate and structured evidence for **actions**, **resources**, **timing**, **repeatability**, **costs**, and **restrictions**. The confidence estimate reflects the number of evidence facets present, repeatability-parser confidence, and the number of role-specific anchors. These evidence annotations are not yet scoring weights; they make uncertain or incomplete profiles inspectable before later role-score tuning. Activated sacrifice costs are distinguished from one-shot spell additional costs, and one-shot token creation is recorded separately from repeatable token engines.
+
+The browser runner records ranks and score summaries for the four-class scenarios, plus per-pair role scores and the full source/candidate role evidence. It still measures creature Power/Toughness independently from type-line similarity and full card proximity, and records zero-score channels as no rank. The full 12-scenario local retrieval benchmark remains a separate end-to-end measure.
 
 Run the fixture validation:
 
@@ -76,7 +78,7 @@ Run the fixture validation:
 node tests/run-scoring-baseline-data.cjs
 ```
 
-The browser regression also verifies that the equal-stat decoy scores 1.0 on the pure Power/Toughness channel but lower on the legacy composite helper, and that zero-score/no-evidence channels receive no rank. It creates `tests/baselines/scoring-baseline-current.json`. GitHub Actions uploads it as `manasearch-scoring-baseline-<commit>` for 90 days. This is the measurement snapshot to compare against after subsequent scoring changes; this baseline branch intentionally changes no production scoring weights.
+The browser regression verifies the structured role-evidence shape, representative role recognition, the draw-trigger/card-advantage distinction, the equal-stat decoy, and no-evidence ranking behavior. It creates `tests/baselines/scoring-baseline-current.json`; GitHub Actions uploads it as `manasearch-scoring-baseline-<commit>` for 90 days. This snapshot records the before-tuning measurements while leaving mechanical and functional scoring weights untouched.
 
 ## 4. Run the benchmarks from the deployed browser console
 
