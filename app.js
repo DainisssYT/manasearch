@@ -1,6 +1,6 @@
-/* ManaSearch build 20261129-2056 */
+/* ManaSearch build 20261129-2057 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261129-2056';
+const MANASEARCH_APP_BUILD = '20261129-2057';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -9999,6 +9999,24 @@ function buildStrategicRoleEvidence(card, parsedEffects, role, anchors = []) {
             });
         }
     }
+    // The mana-boosting land-trigger fallback above has no canonical mana atom to
+    // annotate. Retain the Oracle evidence explicitly instead of presenting a generic parse
+    // as if it were the source of the role.
+    if (role === 'fast_mana' && /\bwhenever\b[^.]{0,110}\bland\b[^.]{0,90}\bis tapped for mana\b[^.]{0,110}\badds?\b[^.]{0,70}\badditional\b/i.test(strategicRoleCardText(card))) {
+        actions.push('triggered_mana_bonus');
+        pushUniqueRecord(timing, {
+            kind: 'event-trigger',
+            text: (strategicRoleCardText(card).match(/\bwhenever\b[^,.;]+/i) || [])[0] || 'Whenever a land is tapped for mana',
+            event: 'land_tapped_for_mana'
+        });
+        pushUniqueRecord(repeatability, {
+            kind: 'repeatable_trigger',
+            group: 'repeatable_engine',
+            confidence: 0.76,
+            event: 'land tapped for mana'
+        });
+    }
+
     const printedCost = String(card?.mana_cost || '').trim();
     if (printedCost) {
         pushUniqueRecord(costs, {
@@ -10050,13 +10068,22 @@ function inferStrategicRoleProfileUncached(card, parsedEffects = [], intentText 
     // two mana contributes one extra mana; a nonland rock producing one mana also contributes one.
     // A basic one-mana land contributes no acceleration and must not receive this role.
     const maxMana = strategicRoleMaxNumber(parsedEffects, 'mana_ability');
-    if (functions.has('mana_ability')) {
+    // Wild Growth-style land auras use a triggered bonus instead of a parsed activated mana
+    // ability. The parser can preserve this as generic trigger text, so recognize the explicit
+    // rules pattern here without relaxing the generic tutor/mana rules for unrelated cards.
+    const triggeredLandManaBonus = /\bwhenever\b[^.]{0,110}\bland\b[^.]{0,90}\bis tapped for mana\b[^.]{0,110}\badds?\b[^.]{0,70}\badditional\b/i.test(lower);
+    if (functions.has('mana_ability') || triggeredLandManaBonus) {
         const isLand = /\bland\b/.test(typeLine);
         const lowCostNonlandPermanent = permanent && !isLand && Number.isFinite(card?.cmc) && card.cmc <= 2;
         const manaEffects = (parsedEffects || []).filter(effect => effect?.canonical?.function === 'mana_ability');
         const manaEffectIsRepeatable = manaEffects.some(effect => getEffectRepeatabilityProfile(effect)?.group === 'repeatable_engine');
         const manaEffectIsActivated = manaEffects.some(effect => getEffectRepeatabilityProfile(effect)?.kind === 'repeatable_activation');
-        if (maxMana >= 2) {
+        if (triggeredLandManaBonus) {
+            strategicRoleAdd(roles, 'fast_mana', 0.70, [
+                'repeatable tapped-land mana trigger',
+                'additional mana from an enchanted land'
+            ]);
+        } else if (maxMana >= 2) {
             strategicRoleAdd(roles, 'fast_mana', 0.82, ['reusable mana production', 'multiple incremental mana per activation'], lowCostNonlandPermanent ? 0.05 : 0);
         } else if ((lowCostNonlandPermanent || isLand) && maxMana >= 1 && (manaEffectIsActivated || manaEffectIsRepeatable || activated)) {
             strategicRoleAdd(roles, 'fast_mana', 0.64, [
@@ -10084,6 +10111,7 @@ function inferStrategicRoleProfileUncached(card, parsedEffects = [], intentText 
     // a land into play or a known catch-up condition. This is intentionally narrower than "tutor".
     const searchesLand = functions.has('ramp_tutor') || (functions.has('tutor') && /\b(?:basic|land|plains|island|swamp|mountain|forest)\b/.test(lower));
     const putLandIntoPlay = /\bsearch your library\b[^.]{0,120}\b(?:land|basic land|plains|island|swamp|mountain|forest)\b[^.]{0,120}\bput (?:it|that card|the card)\b[^.]{0,60}\b(?:onto|to) the battlefield\b/.test(lower)
+        || /\bsearch your library\b[^.]{0,220}\bland cards?\b[^.]{0,160}\bput\b[^.]{0,80}\b(?:one|one of those|one of those cards|that card|those cards|them)\b[^.]{0,70}\b(?:onto|to) the battlefield\b/.test(lower)
         || /\b(?:put|return)\b[^.]{0,120}\b(?:land|basic land|plains|island|swamp|mountain|forest)\b[^.]{0,60}\b(?:onto|to) the battlefield\b/.test(lower);
     if (searchesLand && putLandIntoPlay) {
         const catchUp = /\b(?:opponent|opponents)\b[^.]{0,90}\b(?:more lands|more land)\b|\bfewer lands\b|\bif an opponent controls more lands\b/.test(lower);
