@@ -16664,9 +16664,16 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}
             }
 
             for (const channel of channels) {
-                const available = candidateRows.filter(row => row.scores[channel] != null);
-                for (const row of available) {
-                    // Competition rank: candidates tied at the same score share the same rank.
+                const available = candidateRows.filter(row =>
+                    row.scores[channel] != null && Number(row.scores[channel]) > 0
+                );
+                for (const row of candidateRows) {
+                    if (row.scores[channel] == null || Number(row.scores[channel]) <= 0) {
+                        row.ranks[channel] = null;
+                        continue;
+                    }
+                    // Competition rank among candidates with positive evidence. A zero is "no
+                    // signal", not a tie for first place when every candidate lacks that feature.
                     row.ranks[channel] = 1 + available.filter(other =>
                         Number(other.scores[channel]) > Number(row.scores[channel]) + 0.0000001
                     ).length;

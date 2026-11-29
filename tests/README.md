@@ -66,7 +66,7 @@ The branch adds `tests/fixtures/mtg-scoring-baseline.json`: eight four-candidate
 - surface-only similarity (shared wording, type, or stats),
 - poor match.
 
-Four scenarios express a mechanic-equivalence goal and four express a deck-role goal. The set includes an explicit same-power/toughness creature decoy (Llanowar Elves vs. Soul Warden). Candidate labels are curated expectations; the baseline runner does not enforce guessed score thresholds or alter production weights.
+Four scenarios express a mechanic-equivalence goal and four express a deck-role goal. The set includes an explicit same-power/toughness creature decoy (Llanowar Elves vs. Soul Warden). Candidate labels are curated expectations; the baseline runner does not enforce guessed score thresholds or alter production weights. Channel ranks use competition ranking only among candidates with positive evidence; a zero score is recorded as no rank (no evidence), rather than a misleading tie for first place.
 
 The browser regression runner executes the existing production parser and scoring helpers for each source/candidate pair and records separate **mechanical**, **functional**, **strategic-role**, and (where both cards are creatures with known stats) **creature-stat** scores. It measures creature Power/Toughness similarity independently from **card proximity** (mana value, colors, and type line) and the existing composite vanilla-creature helper, so a stat-only decoy cannot be mistaken for a full-card match. It records competition ranks within each four-candidate scenario, preferred-candidate ranks by query intent, parse profiles, and grouped metrics by label. The full 12-scenario live retrieval benchmark remains a separate end-to-end measure.
 

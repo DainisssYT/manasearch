@@ -112,6 +112,59 @@
         "G"
       ],
       "keywords": []
+    },
+    {
+      "id": "wild-growth",
+      "name": "Wild Growth",
+      "type_line": "Enchantment — Aura",
+      "oracle_text": "Enchant land. Whenever enchanted land is tapped for mana, its controller adds an additional {G}.",
+      "source_url": "https://mtg.wtf/card/9ed/271/Wild-Growth",
+      "mana_cost": "{G}",
+      "cmc": 1,
+      "mana_value": 1,
+      "colors": [
+        "G"
+      ],
+      "color_identity": [
+        "G"
+      ],
+      "keywords": []
+    },
+    {
+      "id": "psychic-corrosion",
+      "name": "Psychic Corrosion",
+      "type_line": "Enchantment",
+      "oracle_text": "Whenever you draw a card, each opponent mills two cards.",
+      "source_url": "https://mtg.wtf/card/m19/68/Psychic-Corrosion",
+      "mana_cost": "{2}{U}",
+      "cmc": 3,
+      "mana_value": 3,
+      "colors": [
+        "U"
+      ],
+      "color_identity": [
+        "U"
+      ],
+      "keywords": []
+    },
+    {
+      "id": "blood-artist",
+      "name": "Blood Artist",
+      "type_line": "Creature — Vampire",
+      "oracle_text": "Whenever Blood Artist or another creature dies, target player loses 1 life and you gain 1 life.",
+      "source_url": "https://mtg.wtf/card/avr/86/Blood-Artist",
+      "mana_cost": "{1}{B}",
+      "cmc": 2,
+      "mana_value": 2,
+      "colors": [
+        "B"
+      ],
+      "color_identity": [
+        "B"
+      ],
+      "power": "0",
+      "toughness": "1",
+      "keywords": []
     }
   ],
   "scenarios": [
@@ -128,9 +181,9 @@
           "rationale": "Taps to produce multiple colorless mana."
         },
         {
-          "cardId": "cultivate",
+          "cardId": "wild-growth",
           "label": "same-role-different-mechanic",
-          "rationale": "A land-search ramp spell that develops mana through land acceleration rather than tapping for mana."
+          "rationale": "Accelerates mana by improving a land's output instead of being a permanent tapped directly for mana."
         },
         {
           "cardId": "alhammarrets-archive",
@@ -157,9 +210,9 @@
           "rationale": "Another one-mana Elf that taps for green mana."
         },
         {
-          "cardId": "cultivate",
+          "cardId": "wild-growth",
           "label": "same-role-different-mechanic",
-          "rationale": "A ramp spell that advances the same mana-development role by finding lands instead of tapping a creature for mana."
+          "rationale": "Accelerates mana by improving a land's output instead of being a permanent tapped directly for mana."
         },
         {
           "cardId": "soul-warden",
@@ -186,14 +239,14 @@
           "rationale": "A repeatable triggered draw engine, with a different trigger event."
         },
         {
-          "cardId": "phyrexian-arena",
+          "cardId": "alhammarrets-archive",
           "label": "same-role-different-mechanic",
-          "rationale": "A recurring draw engine with upkeep timing and a life cost."
+          "rationale": "A card-advantage multiplier that replaces qualifying draws with two cards rather than triggering its own draw."
         },
         {
-          "cardId": "alhammarrets-archive",
+          "cardId": "psychic-corrosion",
           "label": "surface-similarity-only",
-          "rationale": "Mentions drawing cards, but replaces/modifies draw quantity instead of triggering independent card draw."
+          "rationale": "Its trigger watches you draw cards but mills opponents; it does not draw cards itself."
         },
         {
           "cardId": "goblin-bombardment",
@@ -302,9 +355,9 @@
           "rationale": "Sacrifices a creature as an activation cost to produce mana."
         },
         {
-          "cardId": "goblin-bombardment",
+          "cardId": "blood-artist",
           "label": "same-role-different-mechanic",
-          "rationale": "A repeatable sacrifice outlet that converts creatures into direct damage instead of mana."
+          "rationale": "A death-triggered aristocrats payoff that converts creature deaths into life loss and life gain, rather than an activated sacrifice-to-mana outlet."
         },
         {
           "cardId": "village-rites",
