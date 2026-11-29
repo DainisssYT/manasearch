@@ -1,6 +1,6 @@
-/* ManaSearch build 20261129-2010 */
+/* ManaSearch build 20261129-2055 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261129-2010';
+const MANASEARCH_APP_BUILD = '20261129-2055';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -9492,7 +9492,9 @@ const STRATEGIC_ROLE_GROUPS = {
     catch_up_ramp: 'acceleration',
     card_advantage_engine: 'card_advantage',
     token_engine: 'tokens',
+    token_production: 'tokens',
     token_multiplier: 'tokens',
+    sacrifice_outlet: 'sacrifice_outlet',
     tribal_anthem: 'tribal',
     anthem: 'combat_synergy',
     board_wipe: 'interaction',
@@ -9912,6 +9914,125 @@ function strategicRoleAdd(out, role, score, anchors, confidenceBoost = 0) {
     }
 }
 
+// Strategic-role labels retain the evidence that supports them instead of collapsing a
+// card into a single opaque score. These annotations are deliberately separate from the
+// mechanical scorer and are not used to change score weights in this baseline step.
+function buildStrategicRoleEvidence(card, parsedEffects, role, anchors = []) {
+    const effects = (Array.isArray(parsedEffects) ? parsedEffects : [])
+        .filter(effect => effect && !effect.isCostEffect && !effect.canonical?.params?.isCostEffect);
+    const getFunction = effect => effect?.canonical?.function || effect?.function || '';
+    const matchesRole = effect => {
+        const fn = getFunction(effect);
+        const raw = String(effect?.raw || effect?.parentRuleText || '');
+        if (role === 'fast_mana') return fn === 'mana_ability';
+        if (role === 'land_ramp' || role === 'catch_up_ramp') return ['ramp_tutor', 'tutor'].includes(fn) || /\b(?:put|return)\b[^.]{0,100}\bland\b[^.]{0,100}\b(?:onto|to) the battlefield\b/i.test(raw);
+        if (role === 'card_advantage_engine') return isDirectCardDrawOutcome(effect) || fn === 'card_draw' || /\b(?:draw|put|return)\b[^.;]{0,100}\b(?:card|cards|it|them)\b[^.;]{0,80}\b(?:into|to) your hand\b/i.test(raw);
+        if (['token_engine', 'token_production', 'token_multiplier'].includes(role)) return ['token_creation', 'token_multiplier'].includes(fn) || /\bcreate\b[^.;]{0,100}\btoken(?:s)?\b/i.test(raw);
+        if (role === 'sacrifice_outlet') return Array.isArray(effect?.activationCost?.parts) && effect.activationCost.parts.includes('sacrifice');
+        return true;
+    };
+    const roleEffects = effects.filter(matchesRole);
+    const evidenceEffects = roleEffects.length ? roleEffects : effects;
+    const uniqueStrings = values => [...new Set(values.map(value => String(value || '').trim()).filter(Boolean))];
+    const actions = uniqueStrings(evidenceEffects.flatMap(effect => [
+        getFunction(effect), effect?.canonical?.params?.action, effect?.action
+    ]));
+    const resources = new Set();
+    const baseResources = {
+        fast_mana: ['mana'],
+        land_ramp: ['lands', 'mana'],
+        catch_up_ramp: ['lands', 'mana'],
+        card_advantage_engine: ['cards'],
+        token_engine: ['tokens', 'creatures'],
+        token_production: ['tokens', 'creatures'],
+        token_multiplier: ['tokens'],
+        sacrifice_outlet: ['creatures']
+    };
+    (baseResources[role] || []).forEach(value => resources.add(value));
+    for (const effect of evidenceEffects) {
+        const fn = getFunction(effect);
+        if (fn === 'mana_ability' || effect?.action === 'add_mana') resources.add('mana');
+        if (fn === 'card_draw' || isDirectCardDrawOutcome(effect)) resources.add('cards');
+        if (fn === 'token_creation' || fn === 'token_multiplier') resources.add('tokens');
+        if (String(effect?.object || effect?.canonical?.params?.object || '').toLowerCase().includes('creature')) resources.add('creatures');
+        if (effect?.from) resources.add('zone:' + String(effect.from).toLowerCase());
+        if (effect?.to) resources.add('zone:' + String(effect.to).toLowerCase());
+    }
+
+    const timing = [];
+    const repeatability = [];
+    const costs = [];
+    const restrictions = [];
+    const pushUniqueRecord = (target, record) => {
+        const key = JSON.stringify(record);
+        if (!target.some(existing => JSON.stringify(existing) === key)) target.push(record);
+    };
+    for (const effect of evidenceEffects) {
+        const raw = String(effect?.raw || effect?.parentRuleText || '');
+        const triggerText = String(effect?.triggerConditionText || '').trim();
+        const triggerProfile = effect?.triggerProfile || effect?.canonical?.params?.triggerProfile || null;
+        const repeat = getEffectRepeatabilityProfile(effect);
+        const timingText = triggerText || raw;
+        const turnTiming = parseTurnTimingProfile(timingText);
+        if (triggerText) pushUniqueRecord(timing, { kind: 'event-trigger', text: triggerText, event: triggerProfile?.event || null });
+        if (turnTiming?.timingText) pushUniqueRecord(timing, { kind: 'turn-timing', text: turnTiming.timingText, cadence: turnTiming.cadence || null });
+        if (effect?.activationCost?.raw) {
+            pushUniqueRecord(costs, {
+                kind: 'activation',
+                raw: effect.activationCost.raw,
+                parts: Array.isArray(effect.activationCost.parts) ? effect.activationCost.parts.slice() : [],
+                manaMin: effect.activationCost.manaMin ?? null,
+                manaMax: effect.activationCost.manaMax ?? null
+            });
+        }
+        if (effect?.payCost) pushUniqueRecord(costs, { kind: 'additional-or-resource-cost', value: String(effect.payCost) });
+        const restrictionValues = Array.isArray(effect?.restriction) ? effect.restriction :
+            (Array.isArray(effect?.canonical?.params?.restriction) ? effect.canonical.params.restriction : []);
+        restrictionValues.forEach(value => restrictions.push(String(value)));
+        if (effect?.condition) restrictions.push('condition:' + String(effect.condition));
+        if (repeat && repeat.kind && repeat.kind !== 'unknown') {
+            pushUniqueRecord(repeatability, {
+                kind: repeat.kind,
+                group: repeat.cardLevelGroup || repeat.group || 'unknown',
+                confidence: Number.isFinite(Number(repeat.confidence)) ? Number(repeat.confidence) : null,
+                event: repeat.eventText || null
+            });
+        }
+    }
+    const printedCost = String(card?.mana_cost || '').trim();
+    if (printedCost) {
+        pushUniqueRecord(costs, {
+            kind: 'printed-mana-cost',
+            raw: printedCost,
+            manaValue: Number.isFinite(Number(card?.mana_value ?? card?.cmc)) ? Number(card.mana_value ?? card.cmc) : null
+        });
+    }
+    const confidenceEvidence = [];
+    if (actions.length) confidenceEvidence.push('actions');
+    if (resources.size) confidenceEvidence.push('resources');
+    if (timing.length) confidenceEvidence.push('timing');
+    if (repeatability.length) confidenceEvidence.push('repeatability');
+    if (costs.length) confidenceEvidence.push('costs');
+    if (uniqueStrings(restrictions).length) confidenceEvidence.push('restrictions');
+    const parseConfidence = repeatability.length
+        ? repeatability.reduce((sum, item) => sum + (Number(item.confidence) || 0.55), 0) / repeatability.length
+        : 0.55;
+    const confidence = Math.max(0.35, Math.min(0.98,
+        0.30 + confidenceEvidence.length * 0.075 + parseConfidence * 0.10 + Math.min(4, anchors.length) * 0.015
+    ));
+    return {
+        actions,
+        resources: [...resources],
+        timing,
+        repeatability,
+        costs,
+        restrictions: uniqueStrings(restrictions),
+        confidence,
+        confidenceEvidence,
+        effectCount: evidenceEffects.length
+    };
+}
+
 function inferStrategicRoleProfileUncached(card, parsedEffects = [], intentText = '') {
     const text = strategicRoleCardText(card);
     const lower = `${text} ${String(intentText || '')}`.toLowerCase();
@@ -9932,11 +10053,31 @@ function inferStrategicRoleProfileUncached(card, parsedEffects = [], intentText 
     if (functions.has('mana_ability')) {
         const isLand = /\bland\b/.test(typeLine);
         const lowCostNonlandPermanent = permanent && !isLand && Number.isFinite(card?.cmc) && card.cmc <= 2;
+        const manaEffects = (parsedEffects || []).filter(effect => effect?.canonical?.function === 'mana_ability');
+        const manaEffectIsRepeatable = manaEffects.some(effect => getEffectRepeatabilityProfile(effect)?.group === 'repeatable_engine');
+        const manaEffectIsActivated = manaEffects.some(effect => getEffectRepeatabilityProfile(effect)?.kind === 'repeatable_activation');
         if (maxMana >= 2) {
             strategicRoleAdd(roles, 'fast_mana', 0.82, ['reusable mana production', 'multiple incremental mana per activation'], lowCostNonlandPermanent ? 0.05 : 0);
-        } else if ((lowCostNonlandPermanent || isLand) && maxMana >= 1 && activated) {
-            strategicRoleAdd(roles, 'fast_mana', 0.64, ['early permanent mana source', 'incremental activated mana ability']);
+        } else if ((lowCostNonlandPermanent || isLand) && maxMana >= 1 && (manaEffectIsActivated || manaEffectIsRepeatable || activated)) {
+            strategicRoleAdd(roles, 'fast_mana', 0.64, [
+                'early permanent mana source',
+                manaEffectIsRepeatable && !manaEffectIsActivated ? 'repeatable triggered mana production' : 'incremental activated mana ability'
+            ]);
         }
+    }
+
+    // Sacrifice outlets use sacrifice as an activated ability cost, not merely as a one-shot
+    // spell's additional cost. Keeping this distinction excludes Village Rites / Deadly Dispute
+    // while recognizing Ashnod's Altar, Goblin Bombardment, and Spawning Pit.
+    const activatedSacrificeCosts = (parsedEffects || []).filter(effect =>
+        !effect?.isCostEffect && !effect?.canonical?.params?.isCostEffect &&
+        Array.isArray(effect?.activationCost?.parts) && effect.activationCost.parts.includes('sacrifice')
+    );
+    if (permanent && activatedSacrificeCosts.length) {
+        strategicRoleAdd(roles, 'sacrifice_outlet', 0.80, [
+            'sacrifice creature as activated cost',
+            'repeatable activated outlet'
+        ]);
     }
 
     // Land ramp / catch-up ramp. These rely on explicit library/basic-land language plus moving
@@ -9994,6 +10135,16 @@ function inferStrategicRoleProfileUncached(card, parsedEffects = [], intentText 
     if (functions.has('token_multiplier') || /\b(?:twice|double|two times)\b[^.]{0,70}\b(?:token|tokens)\b/.test(lower)) {
         strategicRoleAdd(roles, 'token_multiplier', 0.90, ['token multiplication']);
     }
+    // Token production is a deck role even when the maker is a one-shot spell. Keep
+    // repeatability as separate evidence so a one-time token burst does not masquerade as an
+    // engine; token multipliers are included as token-board production support as well.
+    if (functions.has('token_creation') || functions.has('token_multiplier')) {
+        strategicRoleAdd(roles, 'token_production', 0.72, [
+            functions.has('token_creation') ? 'creates creature or artifact tokens' : 'increases token output',
+            'token-board development'
+        ]);
+    }
+
     const repeatableTokenCreation = hasRepeatableEffectForFunctions(parsedEffects, ['token_creation']);
     if (repeatableTokenCreation) {
         strategicRoleAdd(roles, 'token_engine', 0.78, ['token creation', 'repeated creation']);
@@ -10064,8 +10215,14 @@ function inferStrategicRoleProfileUncached(card, parsedEffects = [], intentText 
         strategicRoleAdd(roles, 'life_loss_engine', repeatableLifeLoss ? 0.72 : 0.63, ['life loss', opponentUpkeepLifeLoss ? 'opponent upkeep trigger' : null]);
     }
 
+    for (const roleRecord of roles) {
+        roleRecord.evidence = buildStrategicRoleEvidence(card, parsedEffects, roleRecord.role, roleRecord.anchors);
+        roleRecord.confidence = roleRecord.evidence.confidence;
+    }
     roles.sort((a, b) => b.score - a.score);
-    return roles.slice(0, 4);
+    // Keep every supported label. A card can accelerate mana, create tokens, and provide
+    // sacrifice utility at the same time; cutting the profile to four labels hid real roles.
+    return roles;
 }
 
 
@@ -16660,7 +16817,12 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}
             recognizedFunctions: [...new Set((effects || []).flatMap(effect => [
                 effect?.canonical?.function, effect?.function, effect?.action
             ]).map(value => String(value || '').trim()).filter(Boolean))].sort(),
-            inferredRoles: (roleProfile || []).map(role => ({ role: role.role, score: round(role.score) }))
+            inferredRoles: (roleProfile || []).map(role => ({
+                role: role.role,
+                score: round(role.score),
+                confidence: round(role.confidence),
+                evidence: role.evidence || null
+            }))
         });
         return entry;
     };
@@ -16773,6 +16935,50 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}
         } catch (error) {
             failures.push({ id: scenario?.id || 'unknown', error: error?.message || String(error) });
         }
+    }
+
+    // Separate manually labeled strategic-role pairs from the four-class mechanic baseline.
+    // These measurements record current role-channel behavior without assuming a target score
+    // or changing the production scorer's weights.
+    const rolePairResults = [];
+    for (const pair of (benchmark.rolePairs || [])) {
+        try {
+            const source = getProfile(pair.sourceCardId);
+            const candidate = getProfile(pair.candidateCardId);
+            const score = calculateStrategicRoleScore(
+                source.roleProfile, candidate.roleProfile, source.roleFingerprint, candidate.roleFingerprint
+            );
+            rolePairResults.push({
+                id: pair.id,
+                role: pair.role,
+                sourceCardId: pair.sourceCardId,
+                sourceCard: source.card.name,
+                candidateCardId: pair.candidateCardId,
+                candidateCard: candidate.card.name,
+                label: pair.label,
+                rationale: pair.rationale || '',
+                strategicRoleScore: round(score),
+                sourceRoles: source.roleProfile.map(role => ({
+                    role: role.role, group: role.group, confidence: round(role.confidence), evidence: role.evidence
+                })),
+                candidateRoles: candidate.roleProfile.map(role => ({
+                    role: role.role, group: role.group, confidence: round(role.confidence), evidence: role.evidence
+                }))
+            });
+        } catch (error) {
+            failures.push({ id: pair?.id || 'unknown-role-pair', error: error?.message || String(error) });
+        }
+    }
+    const rolePairSummary = {};
+    for (const role of [...new Set(rolePairResults.map(pair => pair.role))]) {
+        const rows = rolePairResults.filter(pair => pair.role === role);
+        const positive = rows.filter(pair => pair.label === 'same-role');
+        const negative = rows.filter(pair => pair.label === 'not-same-role');
+        rolePairSummary[role] = {
+            pairCount: rows.length,
+            sameRoleMeanScore: positive.length ? round(positive.reduce((sum, pair) => sum + Number(pair.strategicRoleScore || 0), 0) / positive.length) : null,
+            notSameRoleMeanScore: negative.length ? round(negative.reduce((sum, pair) => sum + Number(pair.strategicRoleScore || 0), 0) / negative.length) : null
+        };
     }
 
     const summaryByLabel = {};
@@ -16893,23 +17099,28 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}
 
     const expectedCandidates = scenarios.length * labels.length;
     const measuredCandidates = caseResults.reduce((sum, test) => sum + test.candidates.length, 0);
+    const expectedRolePairs = Array.isArray(benchmark.rolePairs) ? benchmark.rolePairs.length : 0;
     const pass = scenarios.length > 0 && failures.length === 0 &&
+        rolePairResults.length === expectedRolePairs &&
         measuredCandidates === expectedCandidates &&
         labels.every(label => labelCounts[label] > 0) &&
         measurementChecks.every(check => check.pass) &&
         caseResults.every(test => test.candidates.length === labels.length &&
             labels.every(label => test.candidates.filter(row => row.label === label).length === 1));
     const report = {
-        schema: 'manasearch-scoring-baseline-v1',
+        schema: 'manasearch-scoring-baseline-v2',
         pass,
         scenarioCount: caseResults.length,
         candidateCount: measuredCandidates,
+        rolePairCount: rolePairResults.length,
         labels,
         channels,
         labelCounts,
         intentSummary,
         measurementChecks,
         summaryByLabel,
+        rolePairSummary,
+        rolePairResults,
         cardProfiles,
         scenarioResults: caseResults,
         failures
@@ -16919,6 +17130,7 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}
         console.log('Label counts:', report.labelCounts);
         console.log('By label:', report.summaryByLabel);
         console.log('By intent:', report.intentSummary);
+        console.log('Strategic-role pair results:', report.rolePairSummary);
         console.groupEnd();
     }
     return report;
