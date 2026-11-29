@@ -47,8 +47,33 @@ const statControl = scenarios.some(scenario => {
     Number.isFinite(Number(candidate?.power)) && Number.isFinite(Number(candidate?.toughness)) &&
     Number(source.power) === Number(candidate.power) && Number(source.toughness) === Number(candidate.toughness);
 });
+
 assert.ok(statControl, 'baseline must contain an explicit same-stat/different-mechanic decoy');
+
+const requiredRoles = ['mana-acceleration', 'repeatable-card-advantage', 'token-production', 'sacrifice-outlet'];
+const rolePairs = baseline.rolePairs || [];
+const rolePairIds = new Set();
+const rolePairCounts = Object.fromEntries(requiredRoles.map(role => [role, { 'same-role': 0, 'not-same-role': 0 }]));
+assert.ok(rolePairs.length >= 16, 'strategic-role baseline requires at least sixteen manually labeled pairs');
+for (const pair of rolePairs) {
+  assert.ok(pair.id && pair.role && pair.sourceCardId && pair.candidateCardId && pair.rationale, 'role pair metadata must be complete');
+  assert.ok(requiredRoles.includes(pair.role), pair.id + ' uses an unsupported strategic role');
+  assert.ok(['same-role', 'not-same-role'].includes(pair.label), pair.id + ' has an invalid role-pair label');
+  assert.ok(cards.has(pair.sourceCardId), pair.id + ' references a missing source card');
+  assert.ok(cards.has(pair.candidateCardId), pair.id + ' references a missing candidate card');
+  assert.notEqual(pair.sourceCardId, pair.candidateCardId, pair.id + ' compares a card to itself');
+  assert.ok(!rolePairIds.has(pair.id), 'role pair IDs must be unique: ' + pair.id);
+  rolePairIds.add(pair.id);
+  rolePairCounts[pair.role][pair.label]++;
+}
+for (const role of requiredRoles) {
+  assert.ok(rolePairCounts[role]['same-role'] >= 2, role + ' needs at least two positive role matches');
+  assert.ok(rolePairCounts[role]['not-same-role'] >= 2, role + ' needs at least two negative controls');
+}
+
 
 console.log('Scoring baseline fixture: ' + scenarios.length + ' scenarios, ' + (scenarios.length * 4) + ' candidates.');
 console.log('Balanced labels: ' + JSON.stringify(labelCounts));
-console.log('Referenced cards: ' + (new Set([ ...scenarios.map(s => s.sourceCardId), ...ids ])).size);
+console.log('Strategic-role pairs: ' + rolePairs.length + ' across ' + requiredRoles.length + ' roles.');
+console.log('Role pair label counts: ' + JSON.stringify(rolePairCounts));
+console.log('Referenced cards: ' + (new Set([ ...scenarios.map(s => s.sourceCardId), ...ids, ...rolePairs.flatMap(pair => [pair.sourceCardId, pair.candidateCardId]) ])).size);
