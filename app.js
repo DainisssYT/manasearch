@@ -1,6 +1,6 @@
-/* ManaSearch build 20261129-2057 */
+/* ManaSearch build 20261129-2058 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261129-2057';
+const MANASEARCH_APP_BUILD = '20261129-2058';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -17130,12 +17130,13 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}
 
     // Role profile checks validate evidence and coverage independently from score tuning.
     const wildGrowth = getProfile('wild-growth');
+    const cultivate = getProfile('cultivate');
     const raiseAlarm = getProfile('raise-the-alarm');
     const spawningPit = getProfile('spawning-pit');
     const villageRites = getProfile('village-rites');
     const hasRole = (entry, role) => entry.roleProfile.some(item => item.role === role);
     const evidenceKeys = ['actions', 'resources', 'timing', 'repeatability', 'costs', 'restrictions'];
-    const allRoleEvidenceStructured = [wildGrowth, raiseAlarm, spawningPit, villageRites, rhystic].every(entry =>
+    const allRoleEvidenceStructured = [wildGrowth, cultivate, raiseAlarm, spawningPit, villageRites, rhystic].every(entry =>
         entry.roleProfile.every(role =>
             Number.isFinite(Number(role.confidence)) &&
             Number(role.confidence) >= 0.35 && Number(role.confidence) <= 0.98 &&
@@ -17147,6 +17148,7 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}
         id: 'strategic-role-profiles-have-confidence-and-structured-evidence',
         pass: allRoleEvidenceStructured &&
             hasRole(wildGrowth, 'fast_mana') &&
+            hasRole(cultivate, 'land_ramp') &&
             hasRole(rhystic, 'card_advantage_engine') &&
             hasRole(raiseAlarm, 'token_production') &&
             hasRole(spawningPit, 'token_production') &&
@@ -17155,12 +17157,35 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}
         observed: {
             allRoleEvidenceStructured,
             wildGrowthRoles: wildGrowth.roleProfile.map(role => role.role),
+            cultivateRoles: cultivate.roleProfile.map(role => role.role),
             rhysticRoles: rhystic.roleProfile.map(role => role.role),
             raiseAlarmRoles: raiseAlarm.roleProfile.map(role => role.role),
             spawningPitRoles: spawningPit.roleProfile.map(role => role.role),
             villageRitesRoles: villageRites.roleProfile.map(role => role.role),
             multiRoleSacrificeTokenProfile: hasRole(spawningPit, 'token_production') && hasRole(spawningPit, 'sacrifice_outlet')
         }
+    });
+
+    // The labels are the benchmark's intended distinction: positive pairs should have a
+    // stronger same-role signal than the negative controls within every manually labeled family.
+    const rolePairLabelSeparation = Object.entries(rolePairSummary).map(([role, summary]) => {
+        const rows = rolePairResults.filter(pair => pair.role === role);
+        const positives = rows.filter(pair => pair.label === 'same-role');
+        const negatives = rows.filter(pair => pair.label === 'not-same-role');
+        return {
+            role,
+            positiveCount: positives.length,
+            negativeCount: negatives.length,
+            positiveMean: summary.sameRoleMeanScore,
+            negativeMean: summary.notSameRoleMeanScore,
+            pass: positives.length >= 2 && negatives.length >= 2 &&
+                Number(summary.sameRoleMeanScore) > Number(summary.notSameRoleMeanScore)
+        };
+    });
+    measurementChecks.push({
+        id: 'labeled-role-matches-outscore-negative-controls-in-every-family',
+        pass: rolePairLabelSeparation.length === 4 && rolePairLabelSeparation.every(check => check.pass),
+        observed: rolePairLabelSeparation
     });
 
     const incorrectlyRankedZeroEvidence = caseResults.flatMap(test => test.candidates.flatMap(candidate =>
