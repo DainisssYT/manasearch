@@ -1,6 +1,6 @@
-/* ManaSearch build 20261129-2215 */
+/* ManaSearch build 20261129-2240 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261129-2215';
+const MANASEARCH_APP_BUILD = '20261129-2240';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -9013,7 +9013,12 @@ function deriveCanonicalFunction(effect) {
     } else if (a === "search") {
         fn = restriction.includes("land") ? "ramp_tutor" : "tutor";
     } else if (a === "multiply" || a === "copy_token") {
-        fn = "token_multiplier";
+        const tokenContext = classifyTokenProductionIntent(ruleContext) === 'token_multiplier' ||
+            (a === "copy_token" && /\btokens?\b/i.test(ruleContext));
+        const counterContext = /\bcounters?\b/i.test(ruleContext) ||
+            /\bcounters?\b/i.test(String(effect.object || ''));
+        fn = tokenContext ? "token_multiplier"
+            : (counterContext ? "place_counter" : "mechanic_rules_modification_profile");
     } else if (a === "create") {
         fn = "token_creation";
     } else if (a === "stat_buff") {
@@ -9915,16 +9920,19 @@ function strategicRoleAdd(out, role, score, anchors, confidenceBoost = 0) {
 }
 
 // Strategic-role labels retain the evidence that supports them instead of collapsing a
-// card into a single opaque score. These annotations are deliberately separate from the
-// mechanical scorer and are not used to change score weights in this baseline step.
+// card into a single opaque score. Their evidence feeds only the strategic-role channel and
+// never changes mechanical graph/function scoring.
 function buildStrategicRoleEvidence(card, parsedEffects, role, anchors = []) {
     const effects = (Array.isArray(parsedEffects) ? parsedEffects : [])
         .filter(effect => effect && !effect.isCostEffect && !effect.canonical?.params?.isCostEffect);
     const getFunction = effect => effect?.canonical?.function || effect?.function || '';
+    const cardText = strategicRoleCardText(card);
+    const explicitTapManaAbility = /\{t\}\s*:\s*add\s+(?:one|a)\s+mana\b/i.test(cardText);
     const matchesRole = effect => {
         const fn = getFunction(effect);
         const raw = String(effect?.raw || effect?.parentRuleText || '');
-        if (role === 'fast_mana') return fn === 'mana_ability';
+        if (role === 'fast_mana') return fn === 'mana_ability' ||
+            (explicitTapManaAbility && /\badd\b/i.test(raw));
         if (role === 'land_ramp' || role === 'catch_up_ramp') return ['ramp_tutor', 'tutor'].includes(fn) || /\b(?:put|return)\b[^.]{0,100}\bland\b[^.]{0,100}\b(?:onto|to) the battlefield\b/i.test(raw);
         if (role === 'card_advantage_engine') return isDirectCardDrawOutcome(effect) || fn === 'card_draw' || /\b(?:draw|put|return)\b[^.;]{0,100}\b(?:card|cards|it|them)\b[^.;]{0,80}\b(?:into|to) your hand\b/i.test(raw);
         if (['token_engine', 'token_production', 'token_multiplier'].includes(role)) return ['token_creation', 'token_multiplier'].includes(fn) || /\bcreate\b[^.;]{0,100}\btoken(?:s)?\b/i.test(raw);
@@ -9937,6 +9945,9 @@ function buildStrategicRoleEvidence(card, parsedEffects, role, anchors = []) {
     const actions = uniqueStrings(evidenceEffects.flatMap(effect => [
         getFunction(effect), effect?.canonical?.params?.action, effect?.action
     ]));
+    if (role === 'fast_mana' && explicitTapManaAbility && !actions.includes('mana_ability')) {
+        actions.push('mana_ability');
+    }
     const resources = new Set();
     const baseResources = {
         fast_mana: ['mana'],
@@ -9996,6 +10007,25 @@ function buildStrategicRoleEvidence(card, parsedEffects, role, anchors = []) {
                 group: repeat.cardLevelGroup || repeat.group || 'unknown',
                 confidence: Number.isFinite(Number(repeat.confidence)) ? Number(repeat.confidence) : null,
                 event: repeat.eventText || null
+            });
+        }
+    }
+    // Explicit tap-for-mana abilities may be represented by a generic parser atom. Preserve
+    // the actual repeatable activation and tap cost as role evidence without altering mechanics.
+    if (role === 'fast_mana' && explicitTapManaAbility) {
+        pushUniqueRecord(repeatability, {
+            kind: 'repeatable_activation',
+            group: 'repeatable_engine',
+            confidence: 0.88,
+            event: 'tap to add mana'
+        });
+        if (!costs.some(cost => cost.kind === 'activation')) {
+            pushUniqueRecord(costs, {
+                kind: 'activation',
+                raw: '{T}',
+                parts: ['tap'],
+                manaMin: 0,
+                manaMax: 0
             });
         }
     }
@@ -10068,11 +10098,13 @@ function inferStrategicRoleProfileUncached(card, parsedEffects = [], intentText 
     // two mana contributes one extra mana; a nonland rock producing one mana also contributes one.
     // A basic one-mana land contributes no acceleration and must not receive this role.
     const maxMana = strategicRoleMaxNumber(parsedEffects, 'mana_ability');
+    const explicitTapManaAbility = /\{t\}\s*:\s*add\s+(?:one|a)\s+mana\b/i.test(text);
+    const roleMaxMana = Math.max(maxMana, explicitTapManaAbility ? 1 : 0);
     // Wild Growth-style land auras use a triggered bonus instead of a parsed activated mana
     // ability. The parser can preserve this as generic trigger text, so recognize the explicit
     // rules pattern here without relaxing the generic tutor/mana rules for unrelated cards.
     const triggeredLandManaBonus = /\bwhenever\b[^.]{0,110}\bland\b[^.]{0,90}\bis tapped for mana\b[^.]{0,110}\badds?\b[^.]{0,70}\badditional\b/i.test(lower);
-    if (functions.has('mana_ability') || triggeredLandManaBonus) {
+    if (functions.has('mana_ability') || triggeredLandManaBonus || explicitTapManaAbility) {
         const isLand = /\bland\b/.test(typeLine);
         const lowCostNonlandPermanent = permanent && !isLand && Number.isFinite(card?.cmc) && card.cmc <= 2;
         const manaEffects = (parsedEffects || []).filter(effect => effect?.canonical?.function === 'mana_ability');
@@ -10083,9 +10115,9 @@ function inferStrategicRoleProfileUncached(card, parsedEffects = [], intentText 
                 'repeatable tapped-land mana trigger',
                 'additional mana from an enchanted land'
             ]);
-        } else if (maxMana >= 2) {
+        } else if (roleMaxMana >= 2) {
             strategicRoleAdd(roles, 'fast_mana', 0.82, ['reusable mana production', 'multiple incremental mana per activation'], lowCostNonlandPermanent ? 0.05 : 0);
-        } else if ((lowCostNonlandPermanent || isLand) && maxMana >= 1 && (manaEffectIsActivated || manaEffectIsRepeatable || activated)) {
+        } else if ((lowCostNonlandPermanent || isLand) && roleMaxMana >= 1 && (manaEffectIsActivated || manaEffectIsRepeatable || activated || explicitTapManaAbility)) {
             strategicRoleAdd(roles, 'fast_mana', 0.64, [
                 'early permanent mana source',
                 manaEffectIsRepeatable && !manaEffectIsActivated ? 'repeatable triggered mana production' : 'incremental activated mana ability'
@@ -17223,13 +17255,16 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}
 
     // Role profile checks validate evidence and coverage independently from score tuning.
     const wildGrowth = getProfile('wild-growth');
+    const arcaneSignet = getProfile('arcane-signet');
     const cultivate = getProfile('cultivate');
     const raiseAlarm = getProfile('raise-the-alarm');
     const spawningPit = getProfile('spawning-pit');
     const villageRites = getProfile('village-rites');
+    const parallelLives = getProfile('parallel-lives');
+    const vorinclex = getProfile('vorinclex-monstrous-raider');
     const hasRole = (entry, role) => entry.roleProfile.some(item => item.role === role);
     const evidenceKeys = ['actions', 'resources', 'timing', 'repeatability', 'costs', 'restrictions'];
-    const allRoleEvidenceStructured = [wildGrowth, cultivate, raiseAlarm, spawningPit, villageRites, rhystic].every(entry =>
+    const allRoleEvidenceStructured = [wildGrowth, arcaneSignet, cultivate, raiseAlarm, spawningPit, villageRites, parallelLives, vorinclex, rhystic].every(entry =>
         entry.roleProfile.every(role =>
             Number.isFinite(Number(role.confidence)) &&
             Number(role.confidence) >= 0.35 && Number(role.confidence) <= 0.98 &&
@@ -17241,6 +17276,7 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}
         id: 'strategic-role-profiles-have-confidence-and-structured-evidence',
         pass: allRoleEvidenceStructured &&
             hasRole(wildGrowth, 'fast_mana') &&
+            hasRole(arcaneSignet, 'fast_mana') &&
             hasRole(cultivate, 'land_ramp') &&
             hasRole(rhystic, 'card_advantage_engine') &&
             hasRole(raiseAlarm, 'token_production') &&
@@ -17255,7 +17291,19 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}
             raiseAlarmRoles: raiseAlarm.roleProfile.map(role => role.role),
             spawningPitRoles: spawningPit.roleProfile.map(role => role.role),
             villageRitesRoles: villageRites.roleProfile.map(role => role.role),
-            multiRoleSacrificeTokenProfile: hasRole(spawningPit, 'token_production') && hasRole(spawningPit, 'sacrifice_outlet')
+            multiRoleSacrificeTokenProfile: hasRole(spawningPit, 'token_production') && hasRole(spawningPit, 'sacrifice_outlet'),
+            arcaneSignetRoles: arcaneSignet.roleProfile.map(role => role.role)
+        }
+    });
+    measurementChecks.push({
+        id: 'counter-doubling-is-not-mistaken-for-token-production',
+        pass: hasRole(parallelLives, 'token_multiplier') && hasRole(parallelLives, 'token_production') &&
+            !hasRole(vorinclex, 'token_multiplier') && !hasRole(vorinclex, 'token_production') &&
+            !hasRole(vorinclex, 'token_engine'),
+        observed: {
+            parallelLivesRoles: parallelLives.roleProfile.map(role => role.role),
+            vorinclexRoles: vorinclex.roleProfile.map(role => role.role),
+            vorinclexFunctions: [...new Set(vorinclex.effects.map(effect => effect?.canonical?.function).filter(Boolean))]
         }
     });
 

@@ -156,3 +156,6 @@ so the shared semantic module loads as a browser ES module.
 The feature branch includes a floating **Developer inspector**. Run a normal Find Similar Cards search, then inspect **Pipeline**, **Candidates**, and **Exclusions** to follow the real retrieval and scoring path. The Candidates view includes pre-relevance-floor score snapshots; Exclusions compares candidate membership across pipeline stages and shows hard-filter reasons. **Copy JSON** exports the UI state, production diagnostics, worker messages, and event timeline together.
 
 See [developer-search-inspector.md](../docs/developer-search-inspector.md) for the full workflow, field meanings, and interpretation limits. The inspector is passive and must not be used as a substitute for the existing regression and retrieval-quality benchmarks.
+
+
+Recent parser guards also distinguish explicit `{T}: Add one mana` abilities (including unrestricted one-mana rocks such as Arcane Signet) from parser fallbacks, and require token-specific replacement text before assigning the `token_multiplier` function. Counter-doubling cards such as Vorinclex, Monstrous Raider must not be labeled as token producers.
