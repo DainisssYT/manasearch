@@ -1,6 +1,6 @@
-/* ManaSearch build 20261129-2008 */
+/* ManaSearch build 20261129-2010 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261129-2008';
+const MANASEARCH_APP_BUILD = '20261129-2010';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -9614,11 +9614,7 @@ function inferEffectRepeatabilityProfile(card, effect, fullText = '') {
     const isPermanent = /\b(?:creature|artifact|enchantment|planeswalker|land|battle)\b/.test(typeLine);
     const isInstantSorceryOnly = !isPermanent && /\b(?:instant|sorcery)\b/.test(typeLine);
     const cardName = String(card?.name || '').split(' // ')[0].trim();
-    const escapedName = cardName.replace(/[.*+?^${}()|[\\]\\]/g, '\\    const cardName = String(card?.name || '').split(' // ')[0].trim();
     const escapedName = cardName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const selfReference = /\bthis(?: creature| artifact| enchantment| permanent| planeswalker| land| card| spell)?\b/i.test(combined) ||
-        Boolean(escapedName && new RegExp(`\\b${escapedName}\\b`, 'i').test(combined));
-    const timingProfile = parseTurnTimingProfile(combined);');
     const selfReference = /\bthis(?: creature| artifact| enchantment| permanent| planeswalker| land| card| spell)?\b/i.test(combined) ||
         Boolean(escapedName && new RegExp(`\\b${escapedName}\\b`, 'i').test(combined));
     // Identify whether the trigger is about this source permanent entering/dying, not merely
