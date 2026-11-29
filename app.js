@@ -1,6 +1,6 @@
-/* ManaSearch build 20261124-1806 */
+/* ManaSearch build 20261129-1507 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261124-1806';
+const MANASEARCH_APP_BUILD = '20261129-1507';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -24450,8 +24450,29 @@ function installSidebarCardHoverPreview() {
         sidebarCardPreviewImage.style.top = `${top}px`;
     };
     const show = target => {
-        const src = target?.dataset?.cardPreviewSrc;
-        if (!src || !sidebarCardPreviewImage) { hide(); return; }
+        if (!target || !sidebarCardPreviewImage) { hide(); return; }
+        activeSidebarCardPreviewTarget = target;
+        const cardName = target.dataset.cardPreviewName || target.textContent.trim();
+        const cachedCard = sourceCardCache.get(String(cardName).toLowerCase()) || getStaticCardByName(cardName);
+        const src = target.dataset.cardPreviewSrc || getCardImageUrl(cachedCard);
+        if (!src) {
+            if (!target.dataset.cardPreviewLoading) {
+                target.dataset.cardPreviewLoading = 'true';
+                void loadStaticCardCorpus().then(corpus => {
+                    delete target.dataset.cardPreviewLoading;
+                    if (!target.isConnected || !corpus) return;
+                    const card = corpus.byName?.get(normalizeCardNameForIdentity(cardName)) || null;
+                    const recoveredUrl = getCardImageUrl(card);
+                    if (!recoveredUrl) return;
+                    if (target.closest('#favorites-list')) storeFavoriteCardPreview(card);
+                    target.dataset.cardPreviewSrc = recoveredUrl;
+                    if (target === activeSidebarCardPreviewTarget) show(target);
+                }).catch(() => { delete target.dataset.cardPreviewLoading; });
+            }
+            sidebarCardPreviewImage.hidden = true;
+            return;
+        }
+        target.dataset.cardPreviewSrc = src;
         activeSidebarCardPreviewTarget = target;
         if (sidebarCardPreviewImage.getAttribute('src') !== src) sidebarCardPreviewImage.src = src;
         position(target);
@@ -24460,20 +24481,20 @@ function installSidebarCardHoverPreview() {
 
     document.addEventListener('pointerover', event => {
         if (event.pointerType === 'touch') return;
-        const target = event.target?.closest?.('.history-card-open[data-card-preview-src]');
+        const target = event.target?.closest?.('.history-card-open[data-card-preview-name]');
         if (target && !target.contains(event.relatedTarget)) show(target);
     });
     document.addEventListener('pointerout', event => {
-        const target = event.target?.closest?.('.history-card-open[data-card-preview-src]');
+        const target = event.target?.closest?.('.history-card-open[data-card-preview-name]');
         if (!target) return;
         if (target === activeSidebarCardPreviewTarget && !(event.relatedTarget && target.contains(event.relatedTarget))) hide();
     });
     document.addEventListener('focusin', event => {
-        const target = event.target?.closest?.('.history-card-open[data-card-preview-src]');
+        const target = event.target?.closest?.('.history-card-open[data-card-preview-name]');
         if (target) show(target);
     });
     document.addEventListener('focusout', event => {
-        const target = event.target?.closest?.('.history-card-open[data-card-preview-src]');
+        const target = event.target?.closest?.('.history-card-open[data-card-preview-name]');
         if (!target) return;
         if (target === activeSidebarCardPreviewTarget && !(event.relatedTarget && target.contains(event.relatedTarget))) hide();
     });
@@ -24508,6 +24529,7 @@ function renderSidebarLists() {
             open.className = 'history-card-open';
             open.textContent = name;
             open.title = `Load ${name} as the source card`;
+            open.dataset.cardPreviewName = name;
             const imageUrl = getCardImageUrl(preview);
             if (imageUrl) open.dataset.cardPreviewSrc = imageUrl;
             open.addEventListener('click', () => loadSourceCard(name, preview));
@@ -24542,6 +24564,7 @@ function renderSidebarLists() {
             open.className = 'history-card-open';
             open.textContent = name;
             open.title = `Load ${name} as the source card`;
+            open.dataset.cardPreviewName = name;
             const imageUrl = getCardImageUrl(preview);
             if (imageUrl) open.dataset.cardPreviewSrc = imageUrl;
             open.addEventListener('click', () => loadSourceCard(name, preview));
@@ -32049,11 +32072,12 @@ function cleanupResultImageObservers() {
 }
 
 const LEGALITY_FORMAT_LABELS = Object.freeze({
-    standard: 'Standard', future: 'Future', historic: 'Historic', historicbrawl: 'Historic Brawl', gladiator: 'Gladiator', pioneer: 'Pioneer', explorer: 'Explorer',
-    modern: 'Modern', legacy: 'Legacy', pauper: 'Pauper', vintage: 'Vintage', penny: 'Penny',
+    standard: 'Standard', future: 'Future Standard', historic: 'Historic', historicbrawl: 'Historic Brawl', gladiator: 'Gladiator', pioneer: 'Pioneer', explorer: 'Explorer',
+    modern: 'Modern', legacy: 'Legacy', pauper: 'Pauper', vintage: 'Vintage', penny: 'Penny Dreadful',
     commander: 'Commander', oathbreaker: 'Oathbreaker', standardbrawl: 'Standard Brawl', brawl: 'Brawl',
     alchemy: 'Alchemy', paupercommander: 'Pauper Commander', duel: 'Duel Commander', oldschool: 'Old School',
-    premodern: 'Premodern', predh: 'PreDH', timeless: 'Timeless'
+    premodern: 'Premodern', predh: 'PreDH', timeless: 'Timeless',
+    competitivebrawl: 'Competitive Brawl', tlr: 'TLR'
 });
 const LEGALITY_FORMAT_ORDER = Object.keys(LEGALITY_FORMAT_LABELS);
 
@@ -32255,17 +32279,36 @@ function renderResults(cards, internalOptions = {}) {
         const matchPercentage = Math.round(Math.max(0, Math.min(1, displaySimilarityScore)) * 100);
         const priceUsd = card.prices?.usd ? '$' + card.prices.usd : 'N/A';
         const priceEur = card.prices?.eur ? '€' + card.prices.eur : 'N/A';
-        const scoreValue = (value) => Number.isFinite(Number(value)) ? Math.round(Math.max(0, Math.min(1, Number(value))) * 100) : 0;
+        const scoreValue = (value) => Number.isFinite(Number(value)) ? Math.max(0, Math.min(1, Number(value))) : 0;
+        const matchPoints = Math.round(matchPercentage);
+        const scoreMaxima = {
+            Mechanical: 30, Functional: 15, Semantic: 15, 'Strategic Role': 8,
+            Synergy: 8, Exactness: 8, Category: 8, Quantity: 8
+        };
+        const weightedScores = {
+            Mechanical: scoreValue(card.mechanicalScore) * scoreMaxima.Mechanical,
+            Functional: scoreValue(card.functionScore ?? card.functionalSimilarityScore) * scoreMaxima.Functional,
+            Semantic: scoreValue(card.oracleSemanticScore ?? card.contextScore) * scoreMaxima.Semantic,
+            'Strategic Role': scoreValue(card.roleScore) * scoreMaxima['Strategic Role'],
+            Synergy: scoreValue(card.synergyScore) * scoreMaxima.Synergy,
+            Exactness: scoreValue(card.exactnessScore) * scoreMaxima.Exactness,
+            Category: scoreValue(card.categoryScore) * scoreMaxima.Category,
+            Quantity: scoreValue(card.quantitySimilarityScore) * scoreMaxima.Quantity
+        };
+        const weightedTotal = Object.values(weightedScores).reduce((sum, value) => sum + value, 0);
+        const contributions = Object.fromEntries(Object.entries(weightedScores).map(([label, value]) => [
+            label, weightedTotal > 0 ? value / weightedTotal * matchPoints : (label === 'Mechanical' ? matchPoints : 0)
+        ]));
+        // Largest-remainder rounding guarantees the displayed point contributions add up exactly
+        // to the rounded Overall Match score, including when one or more signals are unavailable.
+        const roundedContributions = Object.fromEntries(Object.entries(contributions).map(([label, value]) => [label, Math.floor(value)]));
+        let remainingPoints = matchPoints - Object.values(roundedContributions).reduce((sum, value) => sum + value, 0);
+        Object.entries(contributions).sort((a, b) => (b[1] - Math.floor(b[1])) - (a[1] - Math.floor(a[1]))).forEach(([label]) => {
+            if (remainingPoints > 0) { roundedContributions[label]++; remainingPoints--; }
+        });
         const scores = {
-            Mechanical: scoreValue(card.mechanicalScore),
-            Functional: scoreValue(card.functionScore ?? card.functionalSimilarityScore),
-            Semantic: scoreValue(card.oracleSemanticScore ?? card.contextScore),
-            'Strategic Role': scoreValue(card.roleScore),
-            Synergy: scoreValue(card.synergyScore),
-            Exactness: scoreValue(card.exactnessScore),
-            Category: scoreValue(card.categoryScore),
-            Quantity: scoreValue(card.quantitySimilarityScore),
-            'Related Consensus': scoreValue(card.relatedConsensusScore)
+            ...Object.fromEntries(Object.entries(roundedContributions).map(([label, points]) => [label, `${points}/${scoreMaxima[label]}`])),
+            'Related Consensus': `${Math.round(scoreValue(card.relatedConsensusScore) * 100)}%`
         };
 
         cardElement._resultCardData = card;
@@ -32376,7 +32419,7 @@ function renderResults(cards, internalOptions = {}) {
             const lineByLabel = new Map(Array.from(breakdown.querySelectorAll('.score-line')).map(line => [line.dataset.scoreLabel, line]));
             Object.entries(scores).forEach(([label, value]) => {
                 const line = lineByLabel.get(label);
-                if (line) line.textContent = `${label}: ${value}%`;
+                if (line) line.textContent = `${label}: ${value}`;
             });
             // Related-only diagnostics are useful when they exist, but should not clutter ordinary
             // searches with meaningless 0% lines.
