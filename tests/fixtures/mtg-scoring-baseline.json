@@ -148,22 +148,16 @@
       "keywords": []
     },
     {
-      "id": "blood-artist",
-      "name": "Blood Artist",
-      "type_line": "Creature — Vampire",
-      "oracle_text": "Whenever Blood Artist or another creature dies, target player loses 1 life and you gain 1 life.",
-      "source_url": "https://mtg.wtf/card/avr/86/Blood-Artist",
-      "mana_cost": "{1}{B}",
+      "id": "spawning-pit",
+      "name": "Spawning Pit",
+      "type_line": "Artifact",
+      "oracle_text": "Sacrifice a creature: Put a charge counter on Spawning Pit. {1}, Remove two charge counters from Spawning Pit: Create a 2/2 colorless Spawn artifact creature token.",
+      "source_url": "https://mtg.wtf/card/5dn/151/Spawning-Pit",
+      "mana_cost": "{2}",
       "cmc": 2,
       "mana_value": 2,
-      "colors": [
-        "B"
-      ],
-      "color_identity": [
-        "B"
-      ],
-      "power": "0",
-      "toughness": "1",
+      "colors": [],
+      "color_identity": [],
       "keywords": []
     }
   ],
@@ -355,9 +349,9 @@
           "rationale": "Sacrifices a creature as an activation cost to produce mana."
         },
         {
-          "cardId": "blood-artist",
+          "cardId": "spawning-pit",
           "label": "same-role-different-mechanic",
-          "rationale": "A death-triggered aristocrats payoff that converts creature deaths into life loss and life gain, rather than an activated sacrifice-to-mana outlet."
+          "rationale": "A repeatable sacrifice outlet that stores charge counters and later converts them into creature tokens rather than mana."
         },
         {
           "cardId": "village-rites",

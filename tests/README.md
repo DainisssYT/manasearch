@@ -76,7 +76,7 @@ Run the fixture validation:
 node tests/run-scoring-baseline-data.cjs
 ```
 
-The browser regression creates `tests/baselines/scoring-baseline-current.json`. GitHub Actions uploads it as `manasearch-scoring-baseline-<commit>` for 90 days. This is the measurement snapshot to compare against after subsequent scoring changes; this baseline branch intentionally changes no production scoring weights.
+The browser regression also verifies that the equal-stat decoy scores 1.0 on the pure Power/Toughness channel but lower on the legacy composite helper, and that zero-score/no-evidence channels receive no rank. It creates `tests/baselines/scoring-baseline-current.json`. GitHub Actions uploads it as `manasearch-scoring-baseline-<commit>` for 90 days. This is the measurement snapshot to compare against after subsequent scoring changes; this baseline branch intentionally changes no production scoring weights.
 
 ## 4. Run the benchmarks from the deployed browser console
 

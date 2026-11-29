@@ -1043,6 +1043,7 @@ async function main() {
       },
       summary: scoringBaseline.summaryByLabel,
       intentSummary: scoringBaseline.intentSummary,
+      measurementChecks: scoringBaseline.measurementChecks,
       labelCounts: scoringBaseline.labelCounts,
       channels: scoringBaseline.channels,
       cardProfiles: scoringBaseline.cardProfiles,

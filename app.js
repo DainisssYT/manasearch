@@ -1,6 +1,6 @@
-/* ManaSearch build 20261129-1902 */
+/* ManaSearch build 20261129-1915 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261129-1902';
+const MANASEARCH_APP_BUILD = '20261129-1915';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -16729,11 +16729,36 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}
         };
     }
 
+    const measurementChecks = [];
+    const statScenario = caseResults.find(test => test.id === 'mana-dork');
+    const statDecoy = statScenario?.candidates.find(candidate => candidate.cardId === 'soul-warden');
+    measurementChecks.push({
+        id: 'creature-stat-channel-is-power-toughness-only',
+        pass: statDecoy?.scores?.creatureStats === 1 &&
+            Number.isFinite(statDecoy?.scores?.vanillaCreatureComposite) &&
+            statDecoy.scores.vanillaCreatureComposite < 1,
+        observed: {
+            creatureStats: statDecoy?.scores?.creatureStats ?? null,
+            vanillaCreatureComposite: statDecoy?.scores?.vanillaCreatureComposite ?? null
+        }
+    });
+    const incorrectlyRankedZeroEvidence = caseResults.flatMap(test => test.candidates.flatMap(candidate =>
+        channels.filter(channel => candidate.scores[channel] != null &&
+            Number(candidate.scores[channel]) <= 0 && candidate.ranks[channel] != null)
+            .map(channel => ({ scenario: test.id, card: candidate.card, channel, rank: candidate.ranks[channel] }))
+    ));
+    measurementChecks.push({
+        id: 'zero-score-channels-are-unranked',
+        pass: incorrectlyRankedZeroEvidence.length === 0,
+        failures: incorrectlyRankedZeroEvidence
+    });
+
     const expectedCandidates = scenarios.length * labels.length;
     const measuredCandidates = caseResults.reduce((sum, test) => sum + test.candidates.length, 0);
     const pass = scenarios.length > 0 && failures.length === 0 &&
         measuredCandidates === expectedCandidates &&
         labels.every(label => labelCounts[label] > 0) &&
+        measurementChecks.every(check => check.pass) &&
         caseResults.every(test => test.candidates.length === labels.length &&
             labels.every(label => test.candidates.filter(row => row.label === label).length === 1));
     const report = {
@@ -16745,6 +16770,7 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}
         channels,
         labelCounts,
         intentSummary,
+        measurementChecks,
         summaryByLabel,
         cardProfiles,
         scenarioResults: caseResults,
