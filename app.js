@@ -1,6 +1,6 @@
-/* ManaSearch build 20261129-2058 */
+/* ManaSearch build 20261129-2202 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261129-2058';
+const MANASEARCH_APP_BUILD = '20261129-2202';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -10286,6 +10286,79 @@ function inferStrategicRoleProfile(card, parsedEffects = [], intentText = '') {
     return profile;
 }
 
+// Compare the evidence supporting a shared deck role without borrowing the mechanical score.
+// Group-level action normalization intentionally recognizes different implementations of the
+// same deck job (mana ability vs land ramp, token maker vs multiplier, and so on). The mechanical
+// channel still compares their actual actions, costs, parameters, and effect relationships.
+function calculateStrategicRoleEvidenceSimilarity(sourceRole, candidateRole) {
+    const sourceEvidence = sourceRole?.evidence || {};
+    const candidateEvidence = candidateRole?.evidence || {};
+    const sourceGroup = sourceRole?.group || STRATEGIC_ROLE_GROUPS[sourceRole?.role] || sourceRole?.role || '';
+    const candidateGroup = candidateRole?.group || STRATEGIC_ROLE_GROUPS[candidateRole?.role] || candidateRole?.role || '';
+    const sharedGroup = sourceGroup && sourceGroup === candidateGroup ? sourceGroup : '';
+
+    const normalizedSet = values => new Set((Array.isArray(values) ? values : [])
+        .map(value => String(value ?? '').trim().toLowerCase())
+        .filter(Boolean));
+    const diceSimilarity = (left, right) => {
+        const a = normalizedSet(left);
+        const b = normalizedSet(right);
+        // Missing evidence on both cards is neutral, not a contradiction. Evidence present on
+        // only one side is a real mismatch and should not receive a free similarity bonus.
+        if (!a.size && !b.size) return 0.5;
+        if (!a.size || !b.size) return 0;
+        let overlap = 0;
+        for (const value of a) if (b.has(value)) overlap++;
+        return (2 * overlap) / (a.size + b.size);
+    };
+
+    const roleActions = (evidence, role, group) => {
+        const actions = Array.isArray(evidence?.actions) ? evidence.actions.filter(Boolean) : [];
+        if (!actions.length) return [];
+        // These are deck-job equivalences, not claims that the underlying rules text is the same.
+        if (group === 'acceleration') return ['mana_acceleration'];
+        if (group === 'tokens') return ['token_board_development'];
+        if (group === 'card_advantage') return ['card_acquisition'];
+        if (group === 'sacrifice_outlet') {
+            const hasRepeatableSacrificeCost = (evidence?.costs || []).some(cost =>
+                cost?.kind === 'activation' && Array.isArray(cost.parts) && cost.parts.includes('sacrifice')
+            );
+            if (hasRepeatableSacrificeCost) return ['activated_sacrifice_outlet'];
+        }
+        return actions;
+    };
+    const activationCostParts = evidence => (evidence?.costs || [])
+        .filter(cost => cost?.kind === 'activation')
+        .flatMap(cost => Array.isArray(cost.parts) ? cost.parts : []);
+    const repeatabilityGroups = evidence => (evidence?.repeatability || [])
+        .map(item => item?.group)
+        .filter(value => value && value !== 'unknown');
+    const timingKinds = evidence => (evidence?.timing || [])
+        .map(item => item?.kind)
+        .filter(Boolean);
+    const restrictions = evidence => (evidence?.restrictions || [])
+        .map(value => String(value || '').trim().toLowerCase())
+        .filter(Boolean);
+
+    // Zone movement is deliberately omitted from the broad resource facet: graveyard/hand/
+    // library destinations are useful mechanic detail, but should not erase a shared deck role.
+    const resources = evidence => (evidence?.resources || [])
+        .filter(value => !String(value || '').startsWith('zone:'));
+
+    const facets = [
+        [diceSimilarity(resources(sourceEvidence), resources(candidateEvidence)), 0.30],
+        [diceSimilarity(
+            roleActions(sourceEvidence, sourceRole?.role, sharedGroup),
+            roleActions(candidateEvidence, candidateRole?.role, sharedGroup)
+        ), 0.15],
+        [diceSimilarity(repeatabilityGroups(sourceEvidence), repeatabilityGroups(candidateEvidence)), 0.20],
+        [diceSimilarity(activationCostParts(sourceEvidence), activationCostParts(candidateEvidence)), 0.15],
+        [diceSimilarity(timingKinds(sourceEvidence), timingKinds(candidateEvidence)), 0.10],
+        [diceSimilarity(restrictions(sourceEvidence), restrictions(candidateEvidence)), 0.10]
+    ];
+    return Math.max(0, Math.min(1, facets.reduce((sum, [score, weight]) => sum + score * weight, 0)));
+}
+
 function calculateStrategicRoleScore(sourceProfile, candidateProfile, sourceFingerprint = null, candidateFingerprint = null) {
     if (!sourceProfile?.length || !candidateProfile?.length) return 0;
     let best = 0;
@@ -10296,17 +10369,22 @@ function calculateStrategicRoleScore(sourceProfile, candidateProfile, sourceFing
             if (!sameRole && !sameGroup) continue;
 
             const strength = Math.sqrt(Math.max(0, sourceRole.score) * Math.max(0, candidateRole.score));
+            const evidenceSimilarity = calculateStrategicRoleEvidenceSimilarity(sourceRole, candidateRole);
             let match = 0;
             if (sameRole) {
                 const anchorOverlap = new Set(sourceRole.anchors || []).size > 0
                     ? (candidateRole.anchors || []).filter(a => (sourceRole.anchors || []).includes(a)).length / Math.max(1, new Set(sourceRole.anchors || []).size)
                     : 0;
                 const fingerprintMatch = roleFingerprintSimilarity(sourceFingerprint, candidateFingerprint);
-                // Same role is only a hypothesis. Specific role fingerprints carry most of the
-                // evidence so generic rocks/card-draw permanents do not all cluster near 1.0.
-                match = 0.15 + (0.30 * strength) + (0.45 * fingerprintMatch) + (0.10 * anchorOverlap);
+                // Keep the specialized fingerprint as a strong signal, while allowing structured
+                // evidence to recognize the same role when cards use different mechanics or the
+                // card's highest-ranked role is not the role currently being compared.
+                const roleSpecificMatch = Math.max(fingerprintMatch, evidenceSimilarity);
+                match = 0.15 + (0.30 * strength) + (0.45 * roleSpecificMatch) + (0.10 * anchorOverlap);
             } else {
-                match = 0.20 + 0.22 * strength;
+                // A shared high-level role group is weaker than an exact role match. Require
+                // resource/action/repeatability/cost evidence before granting the cross-role lift.
+                match = 0.20 + (0.22 * strength) + (0.58 * evidenceSimilarity);
             }
             best = Math.max(best, Math.min(1, match));
         }
@@ -16810,9 +16888,9 @@ function runManaSearchRealCardBenchmarkSuite({ benchmark = null, log = true } = 
 }
 try { window.runManaSearchRealCardBenchmarkSuite = runManaSearchRealCardBenchmarkSuite; } catch (_) {}
 
-// Balanced, observational baseline for the production scoring components. This deliberately does
-// not assert that a particular class must win: its purpose is to record today's ranks and scores
-// before any scorer changes, so later revisions can be compared against the same labeled examples.
+// Balanced, labeled baseline for the production scoring components. It records per-channel ranks
+// and scores while pinning strategic-role separation thresholds against curated positive and
+// negative pairs. Mechanical and functional scoring remain independently measured.
 function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}) {
     const cards = Array.isArray(benchmark?.cards) ? benchmark.cards : [];
     const scenarios = Array.isArray(benchmark?.scenarios) ? benchmark.scenarios : [];
@@ -16990,7 +17068,9 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}
                 sourceRoleScope, candidateRoleScope, sourceFingerprint, candidateFingerprint
             );
             const summarizeRoles = roles => roles.map(role => ({
-                role: role.role, group: role.group, confidence: round(role.confidence), evidence: role.evidence
+                role: role.role, group: role.group, score: round(role.score),
+                anchors: Array.isArray(role.anchors) ? role.anchors.slice() : [],
+                confidence: round(role.confidence), evidence: role.evidence
             }));
             rolePairResults.push({
                 id: pair.id,
@@ -17168,24 +17248,52 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}
 
     // The labels are the benchmark's intended distinction: positive pairs should have a
     // stronger same-role signal than the negative controls within every manually labeled family.
+    const minimumPositiveRoleMeans = {
+        'mana-acceleration': 0.60,
+        'repeatable-card-advantage': 0.75,
+        'token-production': 0.60,
+        'sacrifice-outlet': 0.70
+    };
     const rolePairLabelSeparation = Object.entries(rolePairSummary).map(([role, summary]) => {
         const rows = rolePairResults.filter(pair => pair.role === role);
         const positives = rows.filter(pair => pair.label === 'same-role');
         const negatives = rows.filter(pair => pair.label === 'not-same-role');
+        const minimumPositiveMean = minimumPositiveRoleMeans[role] ?? 0.55;
         return {
             role,
             positiveCount: positives.length,
             negativeCount: negatives.length,
             positiveMean: summary.sameRoleMeanScore,
             negativeMean: summary.notSameRoleMeanScore,
+            minimumPositiveMean,
             pass: positives.length >= 2 && negatives.length >= 2 &&
-                Number(summary.sameRoleMeanScore) > Number(summary.notSameRoleMeanScore)
+                Number(summary.sameRoleMeanScore) > Number(summary.notSameRoleMeanScore) &&
+                Number(summary.sameRoleMeanScore) >= minimumPositiveMean
         };
     });
     measurementChecks.push({
-        id: 'labeled-role-matches-outscore-negative-controls-in-every-family',
+        id: 'labeled-role-matches-clear-minimum-score-and-outscore-negative-controls-in-every-family',
         pass: rolePairLabelSeparation.length === 4 && rolePairLabelSeparation.every(check => check.pass),
         observed: rolePairLabelSeparation
+    });
+
+    // Llanowar Elves and Wild Growth should share the mana-acceleration deck job while retaining
+    // clearly different mechanical profiles. Soul Warden is the same-stat creature decoy.
+    const manaDorkScenario = caseResults.find(test => test.id === 'mana-dork');
+    const wildGrowthAnalogue = manaDorkScenario?.candidates.find(candidate => candidate.cardId === 'wild-growth');
+    measurementChecks.push({
+        id: 'strategic-role-lifts-cross-mechanic-mana-analogue-without-inflating-mechanical-score',
+        pass: Number(wildGrowthAnalogue?.scores?.strategicRole) >= 0.60 &&
+            Number(wildGrowthAnalogue?.scores?.mechanical) < 0.40 &&
+            Number(wildGrowthAnalogue?.scores?.strategicRole) - Number(wildGrowthAnalogue?.scores?.mechanical) >= 0.20 &&
+            statDecoy?.scores?.creatureStats === 1 &&
+            Number(statDecoy?.scores?.strategicRole || 0) === 0,
+        observed: {
+            wildGrowthStrategicRole: wildGrowthAnalogue?.scores?.strategicRole ?? null,
+            wildGrowthMechanical: wildGrowthAnalogue?.scores?.mechanical ?? null,
+            soulWardenStrategicRole: statDecoy?.scores?.strategicRole ?? null,
+            soulWardenCreatureStats: statDecoy?.scores?.creatureStats ?? null
+        }
     });
 
     const incorrectlyRankedZeroEvidence = caseResults.flatMap(test => test.candidates.flatMap(candidate =>
