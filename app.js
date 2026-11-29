@@ -1,6 +1,6 @@
-/* ManaSearch build 20261129-2202 */
+/* ManaSearch build 20261129-2215 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261129-2202';
+const MANASEARCH_APP_BUILD = '20261129-2215';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -10286,6 +10286,13 @@ function inferStrategicRoleProfile(card, parsedEffects = [], intentText = '') {
     return profile;
 }
 
+// Structured-evidence scoring is enabled only for role families with curated positive and
+// negative pairs. Other role families retain the prior formula until they have equivalent
+// benchmark coverage, preventing a new generic role lift from displacing exact mechanic matches.
+const STRUCTURED_ROLE_SCORING_GROUPS = new Set([
+    'acceleration', 'card_advantage', 'tokens', 'sacrifice_outlet'
+]);
+
 // Compare the evidence supporting a shared deck role without borrowing the mechanical score.
 // Group-level action normalization intentionally recognizes different implementations of the
 // same deck job (mana ability vs land ramp, token maker vs multiplier, and so on). The mechanical
@@ -10369,7 +10376,13 @@ function calculateStrategicRoleScore(sourceProfile, candidateProfile, sourceFing
             if (!sameRole && !sameGroup) continue;
 
             const strength = Math.sqrt(Math.max(0, sourceRole.score) * Math.max(0, candidateRole.score));
-            const evidenceSimilarity = calculateStrategicRoleEvidenceSimilarity(sourceRole, candidateRole);
+            const sourceGroup = sourceRole.group || STRATEGIC_ROLE_GROUPS[sourceRole.role] || sourceRole.role;
+            const candidateGroup = candidateRole.group || STRATEGIC_ROLE_GROUPS[candidateRole.role] || candidateRole.role;
+            const evidenceScoringEnabled = sourceGroup === candidateGroup &&
+                STRUCTURED_ROLE_SCORING_GROUPS.has(sourceGroup);
+            const evidenceSimilarity = evidenceScoringEnabled
+                ? calculateStrategicRoleEvidenceSimilarity(sourceRole, candidateRole)
+                : 0;
             let match = 0;
             if (sameRole) {
                 const anchorOverlap = new Set(sourceRole.anchors || []).size > 0
@@ -17275,6 +17288,29 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}
         id: 'labeled-role-matches-clear-minimum-score-and-outscore-negative-controls-in-every-family',
         pass: rolePairLabelSeparation.length === 4 && rolePairLabelSeparation.every(check => check.pass),
         observed: rolePairLabelSeparation
+    });
+
+    // Prevent evidence-aware tuning for one measured family from leaking into other role families.
+    // With no fingerprint evidence, this unbenchmarked same-role pair should retain the original
+    // strength + anchor formula even though all structured evidence fields match perfectly.
+    const unbenchmarkedRole = {
+        role: 'tribal_anthem',
+        group: 'tribal_anthem',
+        score: 0.80,
+        anchors: ['tribe-specific anthem'],
+        evidence: {
+            actions: ['tribal_anthem'], resources: ['creatures'], timing: [],
+            repeatability: [], costs: [], restrictions: []
+        }
+    };
+    const unbenchmarkedRoleScore = calculateStrategicRoleScore(
+        [unbenchmarkedRole], [{ ...unbenchmarkedRole, evidence: { ...unbenchmarkedRole.evidence } }]
+    );
+    const unbenchmarkedExpectedScore = 0.15 + (0.30 * 0.80) + 0.10;
+    measurementChecks.push({
+        id: 'structured-role-evidence-does-not-change-unbenchmarked-role-families',
+        pass: Math.abs(unbenchmarkedRoleScore - unbenchmarkedExpectedScore) < 0.000001,
+        observed: { actual: round(unbenchmarkedRoleScore), expected: round(unbenchmarkedExpectedScore) }
     });
 
     // Llanowar Elves and Wild Growth should share the mana-acceleration deck job while retaining
