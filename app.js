@@ -6243,8 +6243,8 @@ function splitOracleTriggerCondition(clauseText) {
     if (commaIndex < 0) return { triggerText: '', resolutionText: text };
 
     const triggerText = text.slice(0, commaIndex).trim();
-    const beginsWithEventTrigger = /^(?:when|whenever)\\b/i.test(triggerText);
-    const beginsWithTurnTrigger = /^(?:at\\s+(?:the\\s+)?(?:beginning|start|end)\\s+of|during\\b|each\\b|every\\b)/i.test(triggerText) &&
+    const beginsWithEventTrigger = /^(?:when|whenever)\b/i.test(triggerText);
+    const beginsWithTurnTrigger = /^(?:at\s+(?:the\s+)?(?:beginning|start|end)\s+of|during\b|each\b|every\b)/i.test(triggerText) &&
         Boolean(parseTurnTimingProfile(triggerText));
     if (!beginsWithEventTrigger && !beginsWithTurnTrigger) {
         return { triggerText: '', resolutionText: text };
