@@ -1,6 +1,6 @@
-/* ManaSearch build 20261129-1507 */
+/* ManaSearch build 20261129-1636 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261129-1507';
+const MANASEARCH_APP_BUILD = '20261129-1636';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -32303,7 +32303,9 @@ function renderResults(cards, internalOptions = {}) {
         const otherAdjustments = matchPoints - componentTotal;
         const scores = {
             ...Object.fromEntries(Object.entries(roundedContributions).map(([label, points]) => [label, `${points}/${scoreMaxima[label]}`])),
-            'Other adjustments': `${otherAdjustments > 0 ? '+' : ''}${otherAdjustments} pts`
+            'Other adjustments': `${otherAdjustments > 0 ? '+' : ''}${otherAdjustments} pts`,
+            Quantity: `${Math.round(scoreValue(card.quantitySimilarityScore) * 100)}%`,
+            'Related Consensus': `${Math.round(scoreValue(card.relatedConsensusScore) * 100)}%`
         };
 
         cardElement._resultCardData = card;
@@ -32415,10 +32417,18 @@ function renderResults(cards, internalOptions = {}) {
             Object.entries(scores).forEach(([label, value]) => {
                 const line = lineByLabel.get(label);
                 if (line) {
-                    line.textContent = `${label}: ${value}`;
+                    line.textContent = `${label === 'Quantity' ? 'Quantity signal' : label}: ${value}`;
                     if (label === 'Other adjustments') line.title = 'Net ranking refinements, retrieval consensus, search method boosts, evidence gates, and penalties outside the seven displayed score components.';
                 }
             });
+            // Keep the legacy diagnostics visible when meaningful, without treating them as additive
+            // score components or folding them into the net-adjustment calculation.
+            const relatedConsensusLine = lineByLabel.get('Related Consensus');
+            const quantityLine = lineByLabel.get('Quantity');
+            const hasRelatedConsensus = Number.isFinite(Number(card.relatedConsensusScore)) && Number(card.relatedConsensusScore) > 0;
+            const hasQuantitySignal = Number.isFinite(Number(card.quantitySimilarityScore)) && Number(card.quantitySimilarityScore) > 0;
+            if (relatedConsensusLine) relatedConsensusLine.hidden = !hasRelatedConsensus;
+            if (quantityLine) quantityLine.hidden = !hasQuantitySignal;
             const priceLabel = breakdown.querySelector('.card-price-label');
             const fullPriceLabel = `Price: ${priceUsd} / ${priceEur}`;
             if (priceLabel) { priceLabel.textContent = fullPriceLabel; priceLabel.title = fullPriceLabel; }
@@ -32561,7 +32571,7 @@ function renderResults(cards, internalOptions = {}) {
 
         const breakdown = document.createElement('div');
         breakdown.className = 'result-score-breakdown';
-        for (const label of ['Mechanical','Functional','Semantic','Strategic Role','Synergy','Exactness','Category','Other adjustments']) {
+        for (const label of ['Mechanical','Functional','Semantic','Strategic Role','Synergy','Exactness','Category','Other adjustments','Quantity','Related Consensus']) {
             const line = document.createElement('span');
             line.className = 'score-line';
             line.dataset.scoreLabel = label;
