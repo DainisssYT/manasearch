@@ -1,0 +1,355 @@
+{
+  "schemaVersion": 1,
+  "title": "ManaSearch Balanced Scoring Baseline",
+  "baselinePurpose": "Measure the current production scoring components before any scorer changes. Labels are human-curated relevance classes; scores and ranks are observations, not pass/fail thresholds.",
+  "curatedOn": "2026-11-29",
+  "candidateLabels": [
+    {
+      "id": "same-mechanic",
+      "description": "The candidate expresses the same primary rules mechanic, allowing wording and numeric differences."
+    },
+    {
+      "id": "same-role-different-mechanic",
+      "description": "The candidate can fill the same broad deck-building role through a materially different mechanic or outcome."
+    },
+    {
+      "id": "surface-similarity-only",
+      "description": "The candidate mainly shares superficial Oracle wording, card type, or creature stats without matching the requested mechanic or role."
+    },
+    {
+      "id": "poor-match",
+      "description": "The candidate should not be considered meaningfully similar for this scenario."
+    }
+  ],
+  "additionalCards": [
+    {
+      "id": "llanowar-elves",
+      "name": "Llanowar Elves",
+      "type_line": "Creature — Elf Druid",
+      "oracle_text": "{T}: Add {G}.",
+      "source_url": "https://mtg.wtf/card/m19/314/Llanowar-Elves",
+      "mana_cost": "{G}",
+      "cmc": 1,
+      "mana_value": 1,
+      "colors": [
+        "G"
+      ],
+      "color_identity": [
+        "G"
+      ],
+      "power": "1",
+      "toughness": "1",
+      "keywords": []
+    },
+    {
+      "id": "elvish-mystic",
+      "name": "Elvish Mystic",
+      "type_line": "Creature — Elf Druid",
+      "oracle_text": "{T}: Add {G}.",
+      "source_url": "https://mtg.wtf/card/m15/173/Elvish-Mystic",
+      "mana_cost": "{G}",
+      "cmc": 1,
+      "mana_value": 1,
+      "colors": [
+        "G"
+      ],
+      "color_identity": [
+        "G"
+      ],
+      "power": "1",
+      "toughness": "1",
+      "keywords": []
+    },
+    {
+      "id": "birds-of-paradise",
+      "name": "Birds of Paradise",
+      "type_line": "Creature — Bird",
+      "oracle_text": "Flying. {T}: Add one mana of any color.",
+      "source_url": "https://mtg.wtf/card/m12/165/Birds-of-Paradise",
+      "mana_cost": "{G}",
+      "cmc": 1,
+      "mana_value": 1,
+      "colors": [
+        "G"
+      ],
+      "color_identity": [
+        "G"
+      ],
+      "power": "0",
+      "toughness": "1",
+      "keywords": [
+        "Flying"
+      ]
+    },
+    {
+      "id": "soul-warden",
+      "name": "Soul Warden",
+      "type_line": "Creature — Human Cleric",
+      "oracle_text": "Whenever another creature enters the battlefield, you gain 1 life.",
+      "source_url": "https://mtg.wtf/card/m10/34/Soul-Warden",
+      "mana_cost": "{W}",
+      "cmc": 1,
+      "mana_value": 1,
+      "colors": [
+        "W"
+      ],
+      "color_identity": [
+        "W"
+      ],
+      "power": "1",
+      "toughness": "1",
+      "keywords": []
+    },
+    {
+      "id": "path-to-exile",
+      "name": "Path to Exile",
+      "type_line": "Instant",
+      "oracle_text": "Exile target creature. Its controller may search their library for a basic land card, put that card onto the battlefield tapped, then shuffle.",
+      "source_url": "https://mtg.wtf/card/2xm/25/Path-to-Exile",
+      "mana_cost": "{W}",
+      "cmc": 1,
+      "mana_value": 1,
+      "colors": [
+        "W"
+      ],
+      "color_identity": [
+        "W"
+      ],
+      "keywords": []
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "mana-rock",
+      "name": "Fast-mana artifact equivalence",
+      "sourceCardId": "sol-ring",
+      "intent": "mechanic-equivalence",
+      "queryGoal": "Find an artifact that taps to produce mana, preserving the mana-production mechanic.",
+      "candidates": [
+        {
+          "cardId": "thran-dynamo",
+          "label": "same-mechanic",
+          "rationale": "Taps to produce multiple colorless mana."
+        },
+        {
+          "cardId": "llanowar-elves",
+          "label": "same-role-different-mechanic",
+          "rationale": "A reusable mana source and ramp role, but a creature rather than an artifact."
+        },
+        {
+          "cardId": "alhammarrets-archive",
+          "label": "surface-similarity-only",
+          "rationale": "Shares the artifact type, but modifies card draw and life gain rather than producing mana."
+        },
+        {
+          "cardId": "swords-to-plowshares",
+          "label": "poor-match",
+          "rationale": "A targeted creature-removal spell with no mana-production relationship."
+        }
+      ]
+    },
+    {
+      "id": "mana-dork",
+      "name": "One-mana creature ramp role",
+      "sourceCardId": "llanowar-elves",
+      "intent": "deck-role",
+      "queryGoal": "Find an early creature that serves as a repeatable mana source, not necessarily with identical mana output.",
+      "candidates": [
+        {
+          "cardId": "elvish-mystic",
+          "label": "same-mechanic",
+          "rationale": "Another one-mana Elf that taps for green mana."
+        },
+        {
+          "cardId": "birds-of-paradise",
+          "label": "same-role-different-mechanic",
+          "rationale": "A one-mana creature mana source with flexible color output and flying."
+        },
+        {
+          "cardId": "soul-warden",
+          "label": "surface-similarity-only",
+          "rationale": "A 1/1 one-mana creature, but its effect gains life rather than producing mana."
+        },
+        {
+          "cardId": "counterspell",
+          "label": "poor-match",
+          "rationale": "A two-mana instant that counters a spell."
+        }
+      ]
+    },
+    {
+      "id": "card-advantage-engine",
+      "name": "Repeatable card-advantage engine",
+      "sourceCardId": "rhystic-study",
+      "intent": "deck-role",
+      "queryGoal": "Find a repeatable source of card advantage; the trigger may work differently.",
+      "candidates": [
+        {
+          "cardId": "beast-whisperer",
+          "label": "same-mechanic",
+          "rationale": "A repeatable triggered draw engine, with a different trigger event."
+        },
+        {
+          "cardId": "phyrexian-arena",
+          "label": "same-role-different-mechanic",
+          "rationale": "A recurring draw engine with upkeep timing and a life cost."
+        },
+        {
+          "cardId": "alhammarrets-archive",
+          "label": "surface-similarity-only",
+          "rationale": "Mentions drawing cards, but replaces/modifies draw quantity instead of triggering independent card draw."
+        },
+        {
+          "cardId": "goblin-bombardment",
+          "label": "poor-match",
+          "rationale": "A repeatable sacrifice-to-damage outlet, not a card-advantage engine."
+        }
+      ]
+    },
+    {
+      "id": "creature-removal",
+      "name": "Targeted creature-removal role",
+      "sourceCardId": "swords-to-plowshares",
+      "intent": "deck-role",
+      "queryGoal": "Find efficient targeted creature removal; destroying rather than exiling may still fill the deck role.",
+      "candidates": [
+        {
+          "cardId": "path-to-exile",
+          "label": "same-mechanic",
+          "rationale": "Exiles a target creature with a different compensation effect."
+        },
+        {
+          "cardId": "go-for-the-throat",
+          "label": "same-role-different-mechanic",
+          "rationale": "Destroys a target creature subject to an artifact restriction."
+        },
+        {
+          "cardId": "counterspell",
+          "label": "surface-similarity-only",
+          "rationale": "Shares instant-speed targeting language, but targets a spell on the stack."
+        },
+        {
+          "cardId": "parallel-lives",
+          "label": "poor-match",
+          "rationale": "A token-replacement enchantment with no removal effect."
+        }
+      ]
+    },
+    {
+      "id": "graveyard-recursion",
+      "name": "Creature-card recursion role",
+      "sourceCardId": "reanimate",
+      "intent": "deck-role",
+      "queryGoal": "Find ways to recover creature cards from the graveyard, while recording the distinction between battlefield and hand destinations.",
+      "candidates": [
+        {
+          "cardId": "animate-dead",
+          "label": "same-mechanic",
+          "rationale": "Returns a creature card from a graveyard to the battlefield using an Aura."
+        },
+        {
+          "cardId": "eternal-witness",
+          "label": "same-role-different-mechanic",
+          "rationale": "Recovers a card from the graveyard to hand rather than reanimating it."
+        },
+        {
+          "cardId": "gaea-s-blessing",
+          "label": "surface-similarity-only",
+          "rationale": "Mentions the graveyard, but shuffles cards into the library rather than returning a creature to play or hand."
+        },
+        {
+          "cardId": "sol-ring",
+          "label": "poor-match",
+          "rationale": "A mana-production artifact."
+        }
+      ]
+    },
+    {
+      "id": "token-strategy",
+      "name": "Token-strategy support",
+      "sourceCardId": "parallel-lives",
+      "intent": "mechanic-equivalence",
+      "queryGoal": "Prefer a token-creation replacement effect; record other cards that support token strategies separately.",
+      "candidates": [
+        {
+          "cardId": "doubling-season",
+          "label": "same-mechanic",
+          "rationale": "A token-doubling replacement effect that additionally doubles counters."
+        },
+        {
+          "cardId": "raise-the-alarm",
+          "label": "same-role-different-mechanic",
+          "rationale": "Creates tokens directly, supporting the same go-wide deck plan without multiplying another effect."
+        },
+        {
+          "cardId": "hardened-scales",
+          "label": "surface-similarity-only",
+          "rationale": "Uses similar replacement-effect wording and counter references, but changes +1/+1 counters rather than token creation."
+        },
+        {
+          "cardId": "counterspell",
+          "label": "poor-match",
+          "rationale": "A spell-countering instant."
+        }
+      ]
+    },
+    {
+      "id": "sacrifice-outlet",
+      "name": "Repeatable sacrifice-outlet role",
+      "sourceCardId": "ashnods-altar",
+      "intent": "mechanic-equivalence",
+      "queryGoal": "Find a repeatable creature-sacrifice outlet, while distinguishing the payoff from the cost structure.",
+      "candidates": [
+        {
+          "cardId": "phyrexian-altar",
+          "label": "same-mechanic",
+          "rationale": "Sacrifices a creature as an activation cost to produce mana."
+        },
+        {
+          "cardId": "goblin-bombardment",
+          "label": "same-role-different-mechanic",
+          "rationale": "A repeatable sacrifice outlet that converts creatures into direct damage instead of mana."
+        },
+        {
+          "cardId": "village-rites",
+          "label": "surface-similarity-only",
+          "rationale": "Shares sacrifice wording but uses it as a one-shot spell cost to draw cards."
+        },
+        {
+          "cardId": "rhystic-study",
+          "label": "poor-match",
+          "rationale": "A repeatable card-draw enchantment."
+        }
+      ]
+    },
+    {
+      "id": "spell-interaction",
+      "name": "Counterspell equivalence and interaction role",
+      "sourceCardId": "counterspell",
+      "intent": "mechanic-equivalence",
+      "queryGoal": "Prefer a spell-countering effect; distinguish broader interaction and superficial target wording.",
+      "candidates": [
+        {
+          "cardId": "negate",
+          "label": "same-mechanic",
+          "rationale": "Counters a noncreature spell, a restricted version of the same stack-interaction mechanic."
+        },
+        {
+          "cardId": "go-for-the-throat",
+          "label": "same-role-different-mechanic",
+          "rationale": "Answers an opponent's threat through creature removal rather than countering a spell."
+        },
+        {
+          "cardId": "swords-to-plowshares",
+          "label": "surface-similarity-only",
+          "rationale": "Shares instant and target phrasing but targets a creature permanent rather than a spell."
+        },
+        {
+          "cardId": "raise-the-alarm",
+          "label": "poor-match",
+          "rationale": "Creates creature tokens."
+        }
+      ]
+    }
+  ]
+}

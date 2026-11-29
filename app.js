@@ -16569,6 +16569,179 @@ function runManaSearchRealCardBenchmarkSuite({ benchmark = null, log = true } = 
 }
 try { window.runManaSearchRealCardBenchmarkSuite = runManaSearchRealCardBenchmarkSuite; } catch (_) {}
 
+// Balanced, observational baseline for the production scoring components. This deliberately does
+// not assert that a particular class must win: its purpose is to record today's ranks and scores
+// before any scorer changes, so later revisions can be compared against the same labeled examples.
+function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}) {
+    const cards = Array.isArray(benchmark?.cards) ? benchmark.cards : [];
+    const scenarios = Array.isArray(benchmark?.scenarios) ? benchmark.scenarios : [];
+    const byId = new Map(cards.map(card => [String(card.id || ''), card]));
+    const parsedById = new Map();
+    const cardProfiles = [];
+    const labels = ['same-mechanic', 'same-role-different-mechanic', 'surface-similarity-only', 'poor-match'];
+    const channels = ['mechanical', 'functional', 'strategicRole', 'creatureStats'];
+    const round = value => Number.isFinite(Number(value)) ? Number(Number(value).toFixed(4)) : null;
+
+    const getProfile = id => {
+        if (parsedById.has(id)) return parsedById.get(id);
+        const card = byId.get(String(id));
+        if (!card) throw new Error('Missing scoring baseline card: ' + id);
+        const oracle = String(card.oracle_text || '');
+        const rawEffects = parseMTGEffect(oracle);
+        const effects = annotateEffectRepeatability(card, rawEffects, oracle);
+        const mechanicProfile = buildUniversalMechanicProfile(card, oracle, effects);
+        const graph = buildMechanicalEffectGraph(card, oracle, effects);
+        effects._mechanicProfile = mechanicProfile;
+        effects._mechanicalGraph = graph;
+        const roleProfile = inferStrategicRoleProfile(card, effects, '');
+        const roleFingerprint = buildStrategicRoleFingerprint(card, effects, roleProfile);
+        const entry = { card, oracle, rawEffects, effects, mechanicProfile, graph, roleProfile, roleFingerprint };
+        parsedById.set(id, entry);
+        cardProfiles.push({
+            id: card.id,
+            name: card.name,
+            parsedEffectCount: effects.length,
+            recognizedFunctions: [...new Set((effects || []).flatMap(effect => [
+                effect?.canonical?.function, effect?.function, effect?.action
+            ]).map(value => String(value || '').trim()).filter(Boolean))].sort(),
+            inferredRoles: (roleProfile || []).map(role => ({ role: role.role, score: round(role.score) }))
+        });
+        return entry;
+    };
+
+    const caseResults = [];
+    const failures = [];
+    for (const scenario of scenarios) {
+        try {
+            const source = getProfile(scenario.sourceCardId);
+            const candidateRows = [];
+            for (const candidate of (scenario.candidates || [])) {
+                if (!labels.includes(candidate.label)) throw new Error('Unknown candidate label: ' + candidate.label);
+                const parsed = getProfile(candidate.cardId);
+                const detail = calculateMechanicalSimilarityDetailed(
+                    source.effects, parsed.effects, source.mechanicProfile, parsed.mechanicProfile
+                );
+                const functional = calculateFunctionalSimilarity(
+                    source.effects, parsed.effects,
+                    { universal: detail.universal, graphDetail: detail.graphDetail }
+                );
+                const strategicRole = calculateStrategicRoleScore(
+                    source.roleProfile, parsed.roleProfile, source.roleFingerprint, parsed.roleFingerprint
+                );
+                const hasCreatureStats =
+                    /\bcreature\b/i.test(String(source.card.type_line || '')) &&
+                    /\bcreature\b/i.test(String(parsed.card.type_line || '')) &&
+                    Number.isFinite(Number(source.card.power)) && Number.isFinite(Number(source.card.toughness)) &&
+                    Number.isFinite(Number(parsed.card.power)) && Number.isFinite(Number(parsed.card.toughness));
+                const creatureStats = hasCreatureStats
+                    ? calculateVanillaCreatureSimilarity(source.card, parsed.card)
+                    : null;
+                candidateRows.push({
+                    cardId: parsed.card.id,
+                    card: parsed.card.name,
+                    label: candidate.label,
+                    rationale: candidate.rationale || '',
+                    scores: {
+                        mechanical: round(detail?.score),
+                        functional: round(functional),
+                        strategicRole: round(strategicRole),
+                        creatureStats: round(creatureStats)
+                    },
+                    ranks: {}
+                });
+            }
+
+            for (const channel of channels) {
+                const available = candidateRows.filter(row => row.scores[channel] != null);
+                for (const row of available) {
+                    // Competition rank: candidates tied at the same score share the same rank.
+                    row.ranks[channel] = 1 + available.filter(other =>
+                        Number(other.scores[channel]) > Number(row.scores[channel]) + 0.0000001
+                    ).length;
+                }
+            }
+            const preferredLabel = scenario.intent === 'deck-role'
+                ? 'same-role-different-mechanic' : 'same-mechanic';
+            const preferredCandidate = candidateRows.find(row => row.label === preferredLabel) || null;
+            caseResults.push({
+                id: scenario.id,
+                name: scenario.name,
+                sourceCard: source.card.name,
+                intent: scenario.intent,
+                queryGoal: scenario.queryGoal || '',
+                preferredLabel,
+                preferredRanks: Object.fromEntries(channels.map(channel => [
+                    channel, preferredCandidate?.ranks?.[channel] ?? null
+                ])),
+                candidates: candidateRows
+            });
+        } catch (error) {
+            failures.push({ id: scenario?.id || 'unknown', error: error?.message || String(error) });
+        }
+    }
+
+    const summaryByLabel = {};
+    for (const label of labels) {
+        const rows = caseResults.flatMap(test => test.candidates.filter(candidate => candidate.label === label));
+        summaryByLabel[label] = { candidateCount: rows.length, channels: {} };
+        for (const channel of channels) {
+            const measured = rows.filter(row => row.scores[channel] != null && row.ranks[channel] != null);
+            summaryByLabel[label].channels[channel] = {
+                measuredCount: measured.length,
+                meanScore: measured.length ? round(measured.reduce((sum, row) => sum + row.scores[channel], 0) / measured.length) : null,
+                meanRank: measured.length ? round(measured.reduce((sum, row) => sum + row.ranks[channel], 0) / measured.length) : null,
+                topRankRate: measured.length ? round(measured.filter(row => row.ranks[channel] === 1).length / measured.length) : null
+            };
+        }
+    }
+
+    const labelCounts = Object.fromEntries(labels.map(label => [
+        label, caseResults.reduce((count, test) => count + test.candidates.filter(row => row.label === label).length, 0)
+    ]));
+    const intentSummary = {};
+    for (const intent of ['mechanic-equivalence', 'deck-role']) {
+        const rows = caseResults.filter(test => test.intent === intent);
+        intentSummary[intent] = {
+            scenarioCount: rows.length,
+            preferredCandidateMeanRank: Object.fromEntries(channels.map(channel => {
+                const values = rows.map(test => test.preferredRanks[channel]).filter(value => Number.isFinite(value));
+                return [channel, values.length ? round(values.reduce((sum, value) => sum + value, 0) / values.length) : null];
+            }))
+        };
+    }
+
+    const expectedCandidates = scenarios.length * labels.length;
+    const measuredCandidates = caseResults.reduce((sum, test) => sum + test.candidates.length, 0);
+    const pass = scenarios.length > 0 && failures.length === 0 &&
+        measuredCandidates === expectedCandidates &&
+        labels.every(label => labelCounts[label] > 0) &&
+        caseResults.every(test => test.candidates.length === labels.length &&
+            labels.every(label => test.candidates.filter(row => row.label === label).length === 1));
+    const report = {
+        schema: 'manasearch-scoring-baseline-v1',
+        pass,
+        scenarioCount: caseResults.length,
+        candidateCount: measuredCandidates,
+        labels,
+        channels,
+        labelCounts,
+        intentSummary,
+        summaryByLabel,
+        cardProfiles,
+        scenarioResults: caseResults,
+        failures
+    };
+    if (log) {
+        console.groupCollapsed('[ManaSearch] Balanced scoring baseline: ' + report.candidateCount + ' candidates across ' + report.scenarioCount + ' scenarios');
+        console.log('Label counts:', report.labelCounts);
+        console.log('By label:', report.summaryByLabel);
+        console.log('By intent:', report.intentSummary);
+        console.groupEnd();
+    }
+    return report;
+}
+try { window.runManaSearchScoringBaselineSuite = runManaSearchScoringBaselineSuite; } catch (_) {}
+
 // No-argument browser-console entry point for the offline, real-card benchmark. The fixture is
 // deployed as a static JSON file alongside ManaSearch, so this runs entirely in the visitor's
 // browser and needs no custom backend, paid API, or Scryfall requests.

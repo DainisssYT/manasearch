@@ -58,6 +58,26 @@ node tests/run-card-benchmark-data.cjs
 The browser runner loads the JSON fixture and passes it to `runManaSearchRealCardBenchmarkSuite`, which uses production parsing, repeatability annotation, profile construction, and scoring. It also executes the 12-case `runLocalBenchmarkInApp()` end-to-end retrieval/ranking benchmark with bundled local assets, then verifies that the developer inspector captures request-scoped progress, stream/preview events, run outcomes, and a real run-to-run comparison. Fixture card pages are provenance links only; the tests are deterministic/offline and do not fetch card data during runs. When modifying a card Oracle-text fixture, recheck its linked reference page and retain the card source URL.
 
 
+### Balanced scoring baseline (before changing weights)
+
+The branch adds `tests/fixtures/mtg-scoring-baseline.json`: eight four-candidate scenarios with an exact 8-per-class balance across:
+- same mechanic,
+- same deck role through a different mechanic,
+- surface-only similarity (shared wording, type, or stats),
+- poor match.
+
+Four scenarios express a mechanic-equivalence goal and four express a deck-role goal. The set includes an explicit same-power/toughness creature decoy (Llanowar Elves vs. Soul Warden). Candidate labels are curated expectations; the baseline runner does not enforce guessed score thresholds or alter production weights.
+
+The browser regression runner executes the existing production parser and scoring helpers for each source/candidate pair and records separate **mechanical**, **functional**, **strategic-role**, and (where both cards are creatures with known stats) **creature-stat** scores. It records competition ranks within each four-candidate scenario, preferred-candidate ranks by query intent, parse profiles, and grouped metrics by label. The full 12-scenario live retrieval benchmark remains a separate end-to-end measure.
+
+Run the fixture validation:
+
+```sh
+node tests/run-scoring-baseline-data.cjs
+```
+
+The browser regression creates `tests/baselines/scoring-baseline-current.json`. GitHub Actions uploads it as `manasearch-scoring-baseline-<commit>` for 90 days. This is the measurement snapshot to compare against after subsequent scoring changes; this baseline branch intentionally changes no production scoring weights.
+
 ## 4. Run the benchmarks from the deployed browser console
 
 After the current build has deployed, open ManaSearch, open DevTools, and run:
