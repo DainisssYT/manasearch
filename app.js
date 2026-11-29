@@ -1,6 +1,6 @@
-/* ManaSearch build 20261129-1958 */
+/* ManaSearch build 20261129-2008 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261129-1958';
+const MANASEARCH_APP_BUILD = '20261129-2008';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -9614,9 +9614,20 @@ function inferEffectRepeatabilityProfile(card, effect, fullText = '') {
     const isPermanent = /\b(?:creature|artifact|enchantment|planeswalker|land|battle)\b/.test(typeLine);
     const isInstantSorceryOnly = !isPermanent && /\b(?:instant|sorcery)\b/.test(typeLine);
     const cardName = String(card?.name || '').split(' // ')[0].trim();
+    const escapedName = cardName.replace(/[.*+?^${}()|[\\]\\]/g, '\\    const cardName = String(card?.name || '').split(' // ')[0].trim();
     const escapedName = cardName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const selfReference = /\bthis(?: creature| artifact| enchantment| permanent| planeswalker| land| card| spell)?\b/i.test(combined) ||
         Boolean(escapedName && new RegExp(`\\b${escapedName}\\b`, 'i').test(combined));
+    const timingProfile = parseTurnTimingProfile(combined);');
+    const selfReference = /\bthis(?: creature| artifact| enchantment| permanent| planeswalker| land| card| spell)?\b/i.test(combined) ||
+        Boolean(escapedName && new RegExp(`\\b${escapedName}\\b`, 'i').test(combined));
+    // Identify whether the trigger is about this source permanent entering/dying, not merely
+    // whether the source's name appears later in the resolution. For example, Impact Tremors and
+    // Purphoros both trigger when ANOTHER creature enters; their own names appear in the payoff.
+    const triggerCondition = String(effect.triggerConditionText || '').trim();
+    const triggerRuleText = triggerCondition || combined;
+    const triggerSelfReference = /\bthis(?: creature| artifact| enchantment| permanent| planeswalker| land| card| spell)?\b/i.test(triggerRuleText) ||
+        Boolean(escapedName && new RegExp(`\\b${escapedName}\\b`, 'i').test(triggerRuleText));
     const timingProfile = parseTurnTimingProfile(combined);
     const periodicTiming = timingProfile?.cadence === 'periodic';
     const delayedTiming = timingProfile?.cadence === 'delayed';
@@ -9633,8 +9644,8 @@ function inferEffectRepeatabilityProfile(card, effect, fullText = '') {
         Boolean(escapedName && new RegExp(`\\b(?:sacrifice|discard|exile)\\s+${escapedName}\\b`, 'i').test(context));
     const spellReuse = /\b(?:flashback|buyback|retrace|escape|jump-start|rebound|aftermath|disturb|adventure)\b/i.test(strategicRoleCardText(card) || fullText || '');
     const indefiniteCastReuse = /\b(?:buyback|retrace|escape)\b/i.test(strategicRoleCardText(card) || fullText || '');
-    const ownEntryTrigger = isPermanent && /\bwhen\b/i.test(combined) && selfReference &&
-        /\b(?:enters?(?:\s+(?:the\s+)?battlefield)?|comes into play)\b/i.test(combined);
+    const ownEntryTrigger = isPermanent && /\b(?:when|whenever)\b/i.test(triggerRuleText) && triggerSelfReference &&
+        /\b(?:enters?(?:\s+(?:the\s+)?battlefield)?|comes into play)\b/i.test(triggerRuleText);
 
     let kind = 'one_shot', confidence = 0.82, eventText = '';
     const clueInvestigateTrigger = isPermanent &&
@@ -9693,10 +9704,10 @@ function inferEffectRepeatabilityProfile(card, effect, fullText = '') {
     } else if (isPermanent && (replacementEffect || staticAbilityText || /\b(?:as long as|while)\b/i.test(combined) || effect.isStatic === true) && !/\buntil end of turn\b/i.test(combined)) {
         kind = 'ongoing_static';
         confidence = replacementEffect ? 0.93 : 0.84;
-    } else if (/\b(?:when|whenever)\b/i.test(combined) && isPermanent) {
-        const ownEntry = selfReference && /\b(?:enters?(?:\s+(?:the\s+)?battlefield)?|comes into play)\b/i.test(combined);
-        const ownOneTimeEvent = selfReference && /\b(?:dies|leaves the battlefield|is sacrificed|is put into a graveyard)\b/i.test(combined);
-        const repeatingCombatEvent = /\b(?:attacks|blocks)\b/i.test(combined) && !ownOneTimeEvent;
+    } else if (/\b(?:when|whenever)\b/i.test(triggerRuleText) && isPermanent) {
+        const ownEntry = triggerSelfReference && /\b(?:enters?(?:\s+(?:the\s+)?battlefield)?|comes into play)\b/i.test(triggerRuleText);
+        const ownOneTimeEvent = triggerSelfReference && /\b(?:dies|leaves the battlefield|is sacrificed|is put into a graveyard)\b/i.test(triggerRuleText);
+        const repeatingCombatEvent = /\b(?:attacks|blocks)\b/i.test(triggerRuleText) && !ownOneTimeEvent;
         if (ownEntry) {
             kind = 'entry_trigger';
             confidence = 0.88;
@@ -9706,7 +9717,7 @@ function inferEffectRepeatabilityProfile(card, effect, fullText = '') {
         } else {
             kind = 'repeatable_trigger';
             confidence = 0.84;
-            const eventMatch = combined.match(/\b(?:whenever|when)\s+([^,.;]+)/i);
+            const eventMatch = triggerRuleText.match(/\b(?:whenever|when)\s+([^,.;]+)/i);
             eventText = eventMatch ? eventMatch[0].trim() : '';
         }
     } else if (isPermanent && /\b(?:creatures?|artifacts?|enchantments?|permanents?|lands?|spells?) you control (?:get|have|can't|cannot)|\bas long as\b/i.test(combined)) {
@@ -16848,8 +16859,10 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}
             corrosionTrigger?.event === 'draw_card' &&
             corrosionTarget?.kind === 'each' &&
             corrosionTarget?.scope === 'opponent' &&
-            corrosionTarget?.object === 'card' &&
+            corrosionTarget?.object === 'opponent' &&
+            corrosionMill?.object === 'card' &&
             corrosionRepeatability?.group === 'repeatable_engine' &&
+            corrosionRepeatability?.kind === 'repeatable_trigger' &&
             rhysticDrawEffects.length > 0 &&
             rhysticCardAdvantage &&
             corrosionToRhysticRole < 0.5 &&
