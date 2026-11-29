@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "title": "ManaSearch Balanced Scoring Baseline",
-  "baselinePurpose": "Measure the current production scoring components before any scorer changes. Labels are human-curated relevance classes; scores and ranks are observations, not pass/fail thresholds.",
+  "baselinePurpose": "Measure mechanical, functional, and strategic-role similarity against manually labeled examples. Role-pair labels distinguish cards that share a deck job through different mechanics from superficial-wording and one-shot-effect negative controls.",
   "curatedOn": "2026-11-29",
   "candidateLabels": [
     {
@@ -289,6 +289,70 @@
       "candidateCardId": "deadly-dispute",
       "label": "not-same-role",
       "rationale": "Deadly Dispute has a sacrifice additional cost, but resolves once as a spell rather than offering repeatable sacrifice utility."
+    },
+    {
+      "id": "mana-acceleration-signet-wild-growth",
+      "role": "mana-acceleration",
+      "sourceCardId": "arcane-signet",
+      "candidateCardId": "wild-growth",
+      "label": "same-role",
+      "rationale": "Arcane Signet taps for mana directly, while Wild Growth increases an enchanted land's mana output; both accelerate available mana through a repeatable permanent."
+    },
+    {
+      "id": "mana-acceleration-sol-ring-path-to-exile",
+      "role": "mana-acceleration",
+      "sourceCardId": "sol-ring",
+      "candidateCardId": "path-to-exile",
+      "label": "not-same-role",
+      "rationale": "Path to Exile searches the targeted creature's controller's library and gives that player a land; it does not accelerate the caster's mana."
+    },
+    {
+      "id": "repeatable-card-advantage-rhystic-skullclamp",
+      "role": "repeatable-card-advantage",
+      "sourceCardId": "rhystic-study",
+      "candidateCardId": "skullclamp",
+      "label": "same-role",
+      "rationale": "Rhystic Study draws from opponents casting spells, while Skullclamp draws when equipped creatures die; both provide recurring card acquisition through different event triggers."
+    },
+    {
+      "id": "repeatable-card-advantage-rhystic-chronicler",
+      "role": "repeatable-card-advantage",
+      "sourceCardId": "rhystic-study",
+      "candidateCardId": "chronicler-of-heroes",
+      "label": "not-same-role",
+      "rationale": "Chronicler of Heroes draws once on entering the battlefield if a creature has a +1/+1 counter; it is not a repeatable card-advantage engine."
+    },
+    {
+      "id": "token-production-spawning-pit-parallel-lives",
+      "role": "token-production",
+      "sourceCardId": "spawning-pit",
+      "candidateCardId": "parallel-lives",
+      "label": "same-role",
+      "rationale": "Spawning Pit converts sacrificed creatures and stored charge counters into tokens, while Parallel Lives multiplies token creation; both support growing the token board through different mechanics."
+    },
+    {
+      "id": "token-production-parallel-lives-vorinclex",
+      "role": "token-production",
+      "sourceCardId": "parallel-lives",
+      "candidateCardId": "vorinclex-monstrous-raider",
+      "label": "not-same-role",
+      "rationale": "Vorinclex doubles counters placed on permanents but does not create or multiply tokens; shared replacement-effect wording does not make it a token producer."
+    },
+    {
+      "id": "sacrifice-outlet-spawning-pit-bombardment",
+      "role": "sacrifice-outlet",
+      "sourceCardId": "spawning-pit",
+      "candidateCardId": "goblin-bombardment",
+      "label": "same-role",
+      "rationale": "Both are repeatable permanent-based sacrifice outlets; Spawning Pit stores charge counters and Goblin Bombardment converts sacrifices into damage."
+    },
+    {
+      "id": "sacrifice-outlet-ashnod-deadly-dispute",
+      "role": "sacrifice-outlet",
+      "sourceCardId": "ashnods-altar",
+      "candidateCardId": "deadly-dispute",
+      "label": "not-same-role",
+      "rationale": "Deadly Dispute sacrifices a creature or artifact once as an additional spell cost, rather than providing a repeatable activated outlet."
     }
   ],
   "scenarios": [
