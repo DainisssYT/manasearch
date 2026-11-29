@@ -1,6 +1,6 @@
-/* ManaSearch build 20261129-1915 */
+/* ManaSearch build 20261129-1928 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261129-1915';
+const MANASEARCH_APP_BUILD = '20261129-1928';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -16579,7 +16579,7 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}
     const parsedById = new Map();
     const cardProfiles = [];
     const labels = ['same-mechanic', 'same-role-different-mechanic', 'surface-similarity-only', 'poor-match'];
-    const channels = ['mechanical', 'functional', 'strategicRole', 'creatureStats', 'cardProximity', 'vanillaCreatureComposite'];
+    const channels = ['mechanical', 'functional', 'strategicRole', 'creatureStats', 'typeLineSimilarity', 'cardProximity', 'vanillaCreatureComposite'];
     const round = value => value == null ? null : (Number.isFinite(Number(value)) ? Number(Number(value).toFixed(4)) : null);
 
     const getProfile = id => {
@@ -16642,7 +16642,26 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}
                 const creatureStats = statValues.length
                     ? statValues.reduce((sum, value) => sum + value, 0) / statValues.length
                     : null;
-                const cardProximity = round(calculateCardProximityScore(source.card, parsed.card));
+                const typeTokens = ['creature', 'instant', 'sorcery', 'artifact', 'enchantment', 'land', 'planeswalker', 'battle', 'kindred'];
+                const sourceTypeLine = String(source.card.type_line || '').toLowerCase();
+                const candidateTypeLine = String(parsed.card.type_line || '').toLowerCase();
+                const typeSetA = typeTokens.filter(token => sourceTypeLine.split(/[^a-z]+/).includes(token));
+                const typeSetB = typeTokens.filter(token => candidateTypeLine.split(/[^a-z]+/).includes(token));
+                const typeUnion = new Set([...typeSetA, ...typeSetB]);
+                const typeLineSimilarity = sourceTypeLine && candidateTypeLine
+                    ? (typeUnion.size ? typeSetA.filter(token => typeSetB.includes(token)).length / typeUnion.size : 0)
+                    : null;
+                const sourceMv = source.card.mana_value ?? source.card.cmc;
+                const candidateMv = parsed.card.mana_value ?? parsed.card.cmc;
+                const sourceHasColors = Array.isArray(source.card.color_identity) || Array.isArray(source.card.colors);
+                const candidateHasColors = Array.isArray(parsed.card.color_identity) || Array.isArray(parsed.card.colors);
+                const hasFullProximityData = Number.isFinite(Number(sourceMv)) &&
+                    Number.isFinite(Number(candidateMv)) && sourceHasColors && candidateHasColors &&
+                    (Array.isArray(source.card.type_line) || typeof source.card.type_line === 'string') &&
+                    (Array.isArray(parsed.card.type_line) || typeof parsed.card.type_line === 'string');
+                const cardProximity = hasFullProximityData
+                    ? round(calculateCardProximityScore(source.card, parsed.card))
+                    : null;
                 const vanillaCreatureComposite = hasCreatureStats
                     ? round(calculateVanillaCreatureSimilarity(source.card, parsed.card))
                     : null;
@@ -16656,6 +16675,7 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}
                         functional: round(functional),
                         strategicRole: round(strategicRole),
                         creatureStats: round(creatureStats),
+                        typeLineSimilarity: round(typeLineSimilarity),
                         cardProximity,
                         vanillaCreatureComposite
                     },
