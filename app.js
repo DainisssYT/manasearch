@@ -32294,21 +32294,16 @@ function renderResults(cards, internalOptions = {}) {
             Exactness: scoreValue(card.exactnessScore) * scoreMaxima.Exactness,
             Category: scoreValue(card.categoryScore) * scoreMaxima.Category
         };
-        const weightedTotal = Object.values(weightedScores).reduce((sum, value) => sum + value, 0);
-        const contributions = Object.fromEntries(Object.entries(weightedScores).map(([label, value]) => [
-            label, weightedTotal > 0 ? value / weightedTotal * matchPoints : (label === 'Mechanical' ? matchPoints : 0)
-        ]));
-        // Largest-remainder rounding guarantees the displayed point contributions add up exactly
-        // to the rounded Overall Match score, including when one or more signals are unavailable.
-        const roundedContributions = Object.fromEntries(Object.entries(contributions).map(([label, value]) => [label, Math.floor(value)]));
-        let remainingPoints = matchPoints - Object.values(roundedContributions).reduce((sum, value) => sum + value, 0);
-        Object.entries(contributions).sort((a, b) => (b[1] - Math.floor(b[1])) - (a[1] - Math.floor(a[1]))).forEach(([label]) => {
-            if (remainingPoints > 0) { roundedContributions[label]++; remainingPoints--; }
-        });
+        // These seven values are direct, capped contributions. The engine's final score also
+        // includes ranking refinements, retrieval consensus, user-selected method boosts,
+        // evidence gates, and penalties. Show that net remainder explicitly instead of
+        // redistributing it across these components (which can make a zero signal look nonzero).
+        const roundedContributions = Object.fromEntries(Object.entries(weightedScores).map(([label, value]) => [label, Math.round(value)]));
+        const componentTotal = Object.values(roundedContributions).reduce((sum, value) => sum + value, 0);
+        const otherAdjustments = matchPoints - componentTotal;
         const scores = {
             ...Object.fromEntries(Object.entries(roundedContributions).map(([label, points]) => [label, `${points}/${scoreMaxima[label]}`])),
-            Quantity: `${Math.round(scoreValue(card.quantitySimilarityScore) * 100)}%`,
-            'Related Consensus': `${Math.round(scoreValue(card.relatedConsensusScore) * 100)}%`
+            'Other adjustments': `${otherAdjustments > 0 ? '+' : ''}${otherAdjustments} pts`
         };
 
         cardElement._resultCardData = card;
@@ -32419,16 +32414,11 @@ function renderResults(cards, internalOptions = {}) {
             const lineByLabel = new Map(Array.from(breakdown.querySelectorAll('.score-line')).map(line => [line.dataset.scoreLabel, line]));
             Object.entries(scores).forEach(([label, value]) => {
                 const line = lineByLabel.get(label);
-                if (line) line.textContent = `${label === 'Quantity' ? 'Quantity signal' : label}: ${value}`;
+                if (line) {
+                    line.textContent = `${label}: ${value}`;
+                    if (label === 'Other adjustments') line.title = 'Net ranking refinements, retrieval consensus, search method boosts, evidence gates, and penalties outside the seven displayed score components.';
+                }
             });
-            // Related-only diagnostics are useful when they exist, but should not clutter ordinary
-            // searches with meaningless 0% lines.
-            const relatedConsensusLine = lineByLabel.get('Related Consensus');
-            const quantityLine = lineByLabel.get('Quantity');
-            const hasRelatedConsensus = Number.isFinite(Number(card.relatedConsensusScore)) && Number(card.relatedConsensusScore) > 0;
-            const hasQuantitySignal = Number.isFinite(Number(card.quantitySimilarityScore)) && Number(card.quantitySimilarityScore) > 0;
-            if (relatedConsensusLine) relatedConsensusLine.hidden = !hasRelatedConsensus;
-            if (quantityLine) quantityLine.hidden = !hasQuantitySignal;
             const priceLabel = breakdown.querySelector('.card-price-label');
             const fullPriceLabel = `Price: ${priceUsd} / ${priceEur}`;
             if (priceLabel) { priceLabel.textContent = fullPriceLabel; priceLabel.title = fullPriceLabel; }
@@ -32571,7 +32561,7 @@ function renderResults(cards, internalOptions = {}) {
 
         const breakdown = document.createElement('div');
         breakdown.className = 'result-score-breakdown';
-        for (const label of ['Mechanical','Functional','Semantic','Strategic Role','Synergy','Exactness','Category','Quantity','Related Consensus']) {
+        for (const label of ['Mechanical','Functional','Semantic','Strategic Role','Synergy','Exactness','Category','Other adjustments']) {
             const line = document.createElement('span');
             line.className = 'score-line';
             line.dataset.scoreLabel = label;
