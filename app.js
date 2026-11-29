@@ -16579,7 +16579,7 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}
     const parsedById = new Map();
     const cardProfiles = [];
     const labels = ['same-mechanic', 'same-role-different-mechanic', 'surface-similarity-only', 'poor-match'];
-    const channels = ['mechanical', 'functional', 'strategicRole', 'creatureStats'];
+    const channels = ['mechanical', 'functional', 'strategicRole', 'creatureStats', 'cardProximity', 'vanillaCreatureComposite'];
     const round = value => value == null ? null : (Number.isFinite(Number(value)) ? Number(Number(value).toFixed(4)) : null);
 
     const getProfile = id => {
@@ -16633,8 +16633,18 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}
                     /\bcreature\b/i.test(String(parsed.card.type_line || '')) &&
                     Number.isFinite(Number(source.card.power)) && Number.isFinite(Number(source.card.toughness)) &&
                     Number.isFinite(Number(parsed.card.power)) && Number.isFinite(Number(parsed.card.toughness));
-                const creatureStats = hasCreatureStats
-                    ? calculateVanillaCreatureSimilarity(source.card, parsed.card)
+                // Keep printed-stat similarity separate from type, mana-value, and color proximity.
+                // This makes the same-stats/different-mechanic control directly interpretable.
+                const statValues = hasCreatureStats
+                    ? ['power', 'toughness'].map(stat =>
+                        Math.max(0, 1 - Math.abs(Number(source.card[stat]) - Number(parsed.card[stat])) / 6))
+                    : [];
+                const creatureStats = statValues.length
+                    ? statValues.reduce((sum, value) => sum + value, 0) / statValues.length
+                    : null;
+                const cardProximity = round(calculateCardProximityScore(source.card, parsed.card));
+                const vanillaCreatureComposite = hasCreatureStats
+                    ? round(calculateVanillaCreatureSimilarity(source.card, parsed.card))
                     : null;
                 candidateRows.push({
                     cardId: parsed.card.id,
@@ -16645,7 +16655,9 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}
                         mechanical: round(detail?.score),
                         functional: round(functional),
                         strategicRole: round(strategicRole),
-                        creatureStats: round(creatureStats)
+                        creatureStats: round(creatureStats),
+                        cardProximity,
+                        vanillaCreatureComposite
                     },
                     ranks: {}
                 });
