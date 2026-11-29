@@ -32072,8 +32072,8 @@ function cleanupResultImageObservers() {
 }
 
 const LEGALITY_FORMAT_LABELS = Object.freeze({
-    standard: 'Standard', future: 'Future', historic: 'Historic', historicbrawl: 'Historic Brawl', gladiator: 'Gladiator', pioneer: 'Pioneer', explorer: 'Explorer',
-    modern: 'Modern', legacy: 'Legacy', pauper: 'Pauper', vintage: 'Vintage', penny: 'Penny',
+    standard: 'Standard', future: 'Future Standard', historic: 'Historic', historicbrawl: 'Historic Brawl', gladiator: 'Gladiator', pioneer: 'Pioneer', explorer: 'Explorer',
+    modern: 'Modern', legacy: 'Legacy', pauper: 'Pauper', vintage: 'Vintage', penny: 'Penny Dreadful',
     commander: 'Commander', oathbreaker: 'Oathbreaker', standardbrawl: 'Standard Brawl', brawl: 'Brawl',
     alchemy: 'Alchemy', paupercommander: 'Pauper Commander', duel: 'Duel Commander', oldschool: 'Old School',
     premodern: 'Premodern', predh: 'PreDH', timeless: 'Timeless'
@@ -32278,17 +32278,36 @@ function renderResults(cards, internalOptions = {}) {
         const matchPercentage = Math.round(Math.max(0, Math.min(1, displaySimilarityScore)) * 100);
         const priceUsd = card.prices?.usd ? '$' + card.prices.usd : 'N/A';
         const priceEur = card.prices?.eur ? '€' + card.prices.eur : 'N/A';
-        const scoreValue = (value) => Number.isFinite(Number(value)) ? Math.round(Math.max(0, Math.min(1, Number(value))) * 100) : 0;
+        const scoreValue = (value) => Number.isFinite(Number(value)) ? Math.max(0, Math.min(1, Number(value))) : 0;
+        const matchPoints = Math.round(matchPercentage);
+        const scoreMaxima = {
+            Mechanical: 30, Functional: 15, Semantic: 15, 'Strategic Role': 8,
+            Synergy: 8, Exactness: 8, Category: 8, Quantity: 8
+        };
+        const weightedScores = {
+            Mechanical: scoreValue(card.mechanicalScore) * scoreMaxima.Mechanical,
+            Functional: scoreValue(card.functionScore ?? card.functionalSimilarityScore) * scoreMaxima.Functional,
+            Semantic: scoreValue(card.oracleSemanticScore ?? card.contextScore) * scoreMaxima.Semantic,
+            'Strategic Role': scoreValue(card.roleScore) * scoreMaxima['Strategic Role'],
+            Synergy: scoreValue(card.synergyScore) * scoreMaxima.Synergy,
+            Exactness: scoreValue(card.exactnessScore) * scoreMaxima.Exactness,
+            Category: scoreValue(card.categoryScore) * scoreMaxima.Category,
+            Quantity: scoreValue(card.quantitySimilarityScore) * scoreMaxima.Quantity
+        };
+        const weightedTotal = Object.values(weightedScores).reduce((sum, value) => sum + value, 0);
+        const contributions = Object.fromEntries(Object.entries(weightedScores).map(([label, value]) => [
+            label, weightedTotal > 0 ? value / weightedTotal * matchPoints : (label === 'Mechanical' ? matchPoints : 0)
+        ]));
+        // Largest-remainder rounding guarantees the displayed point contributions add up exactly
+        // to the rounded Overall Match score, including when one or more signals are unavailable.
+        const roundedContributions = Object.fromEntries(Object.entries(contributions).map(([label, value]) => [label, Math.floor(value)]));
+        let remainingPoints = matchPoints - Object.values(roundedContributions).reduce((sum, value) => sum + value, 0);
+        Object.entries(contributions).sort((a, b) => (b[1] - Math.floor(b[1])) - (a[1] - Math.floor(a[1]))).forEach(([label]) => {
+            if (remainingPoints > 0) { roundedContributions[label]++; remainingPoints--; }
+        });
         const scores = {
-            Mechanical: scoreValue(card.mechanicalScore),
-            Functional: scoreValue(card.functionScore ?? card.functionalSimilarityScore),
-            Semantic: scoreValue(card.oracleSemanticScore ?? card.contextScore),
-            'Strategic Role': scoreValue(card.roleScore),
-            Synergy: scoreValue(card.synergyScore),
-            Exactness: scoreValue(card.exactnessScore),
-            Category: scoreValue(card.categoryScore),
-            Quantity: scoreValue(card.quantitySimilarityScore),
-            'Related Consensus': scoreValue(card.relatedConsensusScore)
+            ...Object.fromEntries(Object.entries(roundedContributions).map(([label, points]) => [label, `${points}/${scoreMaxima[label]}`])),
+            'Related Consensus': `${Math.round(scoreValue(card.relatedConsensusScore) * 100)}%`
         };
 
         cardElement._resultCardData = card;
@@ -32399,7 +32418,7 @@ function renderResults(cards, internalOptions = {}) {
             const lineByLabel = new Map(Array.from(breakdown.querySelectorAll('.score-line')).map(line => [line.dataset.scoreLabel, line]));
             Object.entries(scores).forEach(([label, value]) => {
                 const line = lineByLabel.get(label);
-                if (line) line.textContent = `${label}: ${value}%`;
+                if (line) line.textContent = `${label}: ${value}`;
             });
             // Related-only diagnostics are useful when they exist, but should not clutter ordinary
             // searches with meaningless 0% lines.
