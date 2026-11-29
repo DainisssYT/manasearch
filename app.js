@@ -32282,8 +32282,8 @@ function renderResults(cards, internalOptions = {}) {
         const scoreValue = (value) => Number.isFinite(Number(value)) ? Math.max(0, Math.min(1, Number(value))) : 0;
         const matchPoints = Math.round(matchPercentage);
         const scoreMaxima = {
-            Mechanical: 30, Functional: 15, Semantic: 15, 'Strategic Role': 8,
-            Synergy: 8, Exactness: 8, Category: 8, Quantity: 8
+            Mechanical: 22, Functional: 21, Semantic: 20, 'Strategic Role': 11,
+            Synergy: 11, Exactness: 5, Category: 10
         };
         const weightedScores = {
             Mechanical: scoreValue(card.mechanicalScore) * scoreMaxima.Mechanical,
@@ -32292,8 +32292,7 @@ function renderResults(cards, internalOptions = {}) {
             'Strategic Role': scoreValue(card.roleScore) * scoreMaxima['Strategic Role'],
             Synergy: scoreValue(card.synergyScore) * scoreMaxima.Synergy,
             Exactness: scoreValue(card.exactnessScore) * scoreMaxima.Exactness,
-            Category: scoreValue(card.categoryScore) * scoreMaxima.Category,
-            Quantity: scoreValue(card.quantitySimilarityScore) * scoreMaxima.Quantity
+            Category: scoreValue(card.categoryScore) * scoreMaxima.Category
         };
         const weightedTotal = Object.values(weightedScores).reduce((sum, value) => sum + value, 0);
         const contributions = Object.fromEntries(Object.entries(weightedScores).map(([label, value]) => [
@@ -32308,6 +32307,7 @@ function renderResults(cards, internalOptions = {}) {
         });
         const scores = {
             ...Object.fromEntries(Object.entries(roundedContributions).map(([label, points]) => [label, `${points}/${scoreMaxima[label]}`])),
+            Quantity: `${Math.round(scoreValue(card.quantitySimilarityScore) * 100)}%`,
             'Related Consensus': `${Math.round(scoreValue(card.relatedConsensusScore) * 100)}%`
         };
 
@@ -32419,7 +32419,7 @@ function renderResults(cards, internalOptions = {}) {
             const lineByLabel = new Map(Array.from(breakdown.querySelectorAll('.score-line')).map(line => [line.dataset.scoreLabel, line]));
             Object.entries(scores).forEach(([label, value]) => {
                 const line = lineByLabel.get(label);
-                if (line) line.textContent = `${label}: ${value}`;
+                if (line) line.textContent = `${label === 'Quantity' ? 'Quantity signal' : label}: ${value}`;
             });
             // Related-only diagnostics are useful when they exist, but should not clutter ordinary
             // searches with meaningless 0% lines.
