@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "title": "ManaSearch Balanced Scoring Baseline",
   "baselinePurpose": "Measure the current production scoring components before any scorer changes. Labels are human-curated relevance classes; scores and ranks are observations, not pass/fail thresholds.",
   "curatedOn": "2026-11-29",
@@ -159,6 +159,136 @@
       "colors": [],
       "color_identity": [],
       "keywords": []
+    }
+  ],
+  "rolePairs": [
+    {
+      "id": "mana-acceleration-llanowar-wild-growth",
+      "role": "mana-acceleration",
+      "sourceCardId": "llanowar-elves",
+      "candidateCardId": "wild-growth",
+      "label": "same-role",
+      "rationale": "Wild Growth improves a land's output through a recurring trigger rather than tapping as a mana creature."
+    },
+    {
+      "id": "mana-acceleration-llanowar-cultivate",
+      "role": "mana-acceleration",
+      "sourceCardId": "llanowar-elves",
+      "candidateCardId": "cultivate",
+      "label": "same-role",
+      "rationale": "Cultivate moves additional lands into play and advances available mana through a one-shot search."
+    },
+    {
+      "id": "mana-acceleration-llanowar-soul-warden",
+      "role": "mana-acceleration",
+      "sourceCardId": "llanowar-elves",
+      "candidateCardId": "soul-warden",
+      "label": "not-same-role",
+      "rationale": "Both are cheap 1/1 creatures, but Soul Warden gains life and does not accelerate mana."
+    },
+    {
+      "id": "mana-acceleration-sol-ring-archive",
+      "role": "mana-acceleration",
+      "sourceCardId": "sol-ring",
+      "candidateCardId": "alhammarrets-archive",
+      "label": "not-same-role",
+      "rationale": "Both are artifacts with replacement-style rules text, but the Archive modifies draw and life gain rather than producing mana."
+    },
+    {
+      "id": "repeatable-card-advantage-rhystic-arena",
+      "role": "repeatable-card-advantage",
+      "sourceCardId": "rhystic-study",
+      "candidateCardId": "phyrexian-arena",
+      "label": "same-role",
+      "rationale": "A spell-cast trigger and a recurring upkeep trigger both provide cards over multiple turns."
+    },
+    {
+      "id": "repeatable-card-advantage-rhystic-archive",
+      "role": "repeatable-card-advantage",
+      "sourceCardId": "rhystic-study",
+      "candidateCardId": "alhammarrets-archive",
+      "label": "same-role",
+      "rationale": "The Archive multiplies qualifying draws through a static replacement effect instead of creating its own draw trigger."
+    },
+    {
+      "id": "repeatable-card-advantage-rhystic-corrosion",
+      "role": "repeatable-card-advantage",
+      "sourceCardId": "rhystic-study",
+      "candidateCardId": "psychic-corrosion",
+      "label": "not-same-role",
+      "rationale": "Psychic Corrosion watches a draw event but mills opponents; it does not acquire cards for its controller."
+    },
+    {
+      "id": "repeatable-card-advantage-rhystic-bombardment",
+      "role": "repeatable-card-advantage",
+      "sourceCardId": "rhystic-study",
+      "candidateCardId": "goblin-bombardment",
+      "label": "not-same-role",
+      "rationale": "A repeatable sacrifice-to-damage outlet does not provide card advantage."
+    },
+    {
+      "id": "token-production-spawning-pit-raise-alarm",
+      "role": "token-production",
+      "sourceCardId": "spawning-pit",
+      "candidateCardId": "raise-the-alarm",
+      "label": "same-role",
+      "rationale": "Spawning Pit converts stored charge counters through a repeatable activation; Raise the Alarm creates tokens in a one-shot spell."
+    },
+    {
+      "id": "token-production-parallel-lives-raise-alarm",
+      "role": "token-production",
+      "sourceCardId": "parallel-lives",
+      "candidateCardId": "raise-the-alarm",
+      "label": "same-role",
+      "rationale": "A token multiplier and a direct token maker both increase the token board, though their mechanics differ."
+    },
+    {
+      "id": "token-production-raise-alarm-hardened-scales",
+      "role": "token-production",
+      "sourceCardId": "raise-the-alarm",
+      "candidateCardId": "hardened-scales",
+      "label": "not-same-role",
+      "rationale": "Both use replacement-effect/token vocabulary, but Hardened Scales modifies +1/+1 counters and creates no tokens."
+    },
+    {
+      "id": "token-production-raise-alarm-impact-tremors",
+      "role": "token-production",
+      "sourceCardId": "raise-the-alarm",
+      "candidateCardId": "impact-tremors",
+      "label": "not-same-role",
+      "rationale": "Impact Tremors rewards creature entry with damage; it does not create tokens."
+    },
+    {
+      "id": "sacrifice-outlet-ashnod-bombardment",
+      "role": "sacrifice-outlet",
+      "sourceCardId": "ashnods-altar",
+      "candidateCardId": "goblin-bombardment",
+      "label": "same-role",
+      "rationale": "Both repeatedly use sacrificing a creature as an activated cost, with mana versus damage as the payoff."
+    },
+    {
+      "id": "sacrifice-outlet-spawning-pit-ashnod",
+      "role": "sacrifice-outlet",
+      "sourceCardId": "spawning-pit",
+      "candidateCardId": "ashnods-altar",
+      "label": "same-role",
+      "rationale": "Both are permanent-based repeatable sacrifice outlets, but Spawning Pit stores counters while Ashnod's Altar makes mana."
+    },
+    {
+      "id": "sacrifice-outlet-ashnod-village-rites",
+      "role": "sacrifice-outlet",
+      "sourceCardId": "ashnods-altar",
+      "candidateCardId": "village-rites",
+      "label": "not-same-role",
+      "rationale": "Village Rites sacrifices a creature as a one-shot additional spell cost, not as a repeatable activated outlet."
+    },
+    {
+      "id": "sacrifice-outlet-spawning-pit-deadly-dispute",
+      "role": "sacrifice-outlet",
+      "sourceCardId": "spawning-pit",
+      "candidateCardId": "deadly-dispute",
+      "label": "not-same-role",
+      "rationale": "Deadly Dispute has a sacrifice additional cost, but resolves once as a spell rather than offering repeatable sacrifice utility."
     }
   ],
   "scenarios": [
