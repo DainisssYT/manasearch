@@ -1,6 +1,6 @@
-/* ManaSearch build 20261129-1950 */
+/* ManaSearch build 20261129-1955 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261129-1950';
+const MANASEARCH_APP_BUILD = '20261129-1955';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -16840,7 +16840,8 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}
             corrosionDrawEffects.length === 0 &&
             !corrosionCardAdvantage &&
             !corrosion.mechanicProfile.actions.has('draw') &&
-            corrosion.mechanicProfile.actions.has('mill') &&
+            corrosion.mechanicProfile.parsedActions.has('mill') &&
+            rhystic.mechanicProfile.parsedActions.has('draw') &&
             rhystic.mechanicProfile.actions.has('draw') &&
             String(corrosionMill?.raw || '').toLowerCase().includes('mills') &&
             corrosionTrigger?.type === 'event' &&
