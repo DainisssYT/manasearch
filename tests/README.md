@@ -64,7 +64,7 @@ The browser runner loads the JSON fixture and passes it to `runManaSearchRealCar
 The fixture `tests/fixtures/mtg-scoring-baseline.json` contains two complementary, manually labeled sets:
 
 - Eight four-candidate scenarios with an exact 8-per-class balance across **same mechanic**, **same role/different mechanic**, **surface-only**, and **poor match**. Four scenarios are mechanic-equivalence queries and four are deck-role queries. It includes a same-power/toughness creature decoy (Llanowar Elves vs. Soul Warden).
-- Sixteen explicit strategic-role pairs, with two positive matches and two negative controls for each of **mana acceleration**, **repeatable card advantage**, **token production**, and **sacrifice outlets**. The pair rationales explain why different mechanics fill a similar deck role, or why similar-looking text does not.
+- Twenty-four explicit strategic-role pairs, with three positive matches and three negative controls for each of **mana acceleration**, **repeatable card advantage**, **token production**, and **sacrifice outlets**. The expanded examples include land-aura/rock acceleration, event-triggered draw via Skullclamp, token production versus counter multiplication, and repeatable versus one-shot sacrifice costs. Pair rationales explain why different mechanics fill a similar deck role, or why similar-looking text does not.
 
 These labels are manually curated expectations, not guessed relevance scores. The browser runner measures mechanical, functional, strategic-role, creature-stat, type-line, and card-proximity channels independently, so an improvement in one kind of relevance cannot hide a regression in another. Strategic-role scores now use structured evidence rather than treating a shared role label as sufficient by itself.
 
