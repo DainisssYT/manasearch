@@ -32076,7 +32076,8 @@ const LEGALITY_FORMAT_LABELS = Object.freeze({
     modern: 'Modern', legacy: 'Legacy', pauper: 'Pauper', vintage: 'Vintage', penny: 'Penny Dreadful',
     commander: 'Commander', oathbreaker: 'Oathbreaker', standardbrawl: 'Standard Brawl', brawl: 'Brawl',
     alchemy: 'Alchemy', paupercommander: 'Pauper Commander', duel: 'Duel Commander', oldschool: 'Old School',
-    premodern: 'Premodern', predh: 'PreDH', timeless: 'Timeless'
+    premodern: 'Premodern', predh: 'PreDH', timeless: 'Timeless',
+    competitivebrawl: 'Competitive Brawl', tlr: 'TLR'
 });
 const LEGALITY_FORMAT_ORDER = Object.keys(LEGALITY_FORMAT_LABELS);
 
