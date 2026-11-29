@@ -1,6 +1,6 @@
-/* ManaSearch build 20261129-1942 */
+/* ManaSearch build 20261129-1950 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261129-1942';
+const MANASEARCH_APP_BUILD = '20261129-1950';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -12187,15 +12187,16 @@ function collectRegexGroupTokens(text, regex) {
 
 function buildUniversalMechanicProfile(card = null, text = '', parsedEffects = null) {
     const oracle = String(text || card?.oracle_text || (card?.card_faces ? card.card_faces.map(f => f.oracle_text || '').join(' ') : '') || '');
+    const outcomeOracle = getOracleResolutionTextForRoles(oracle);
     const keywords = extractMechanicKeywords(card, oracle);
     const keywordParameters = extractMechanicKeywordParameters(keywords, oracle);
 
     const actions = new Set();
     UNIVERSAL_RULE_ACTION_REGEX.lastIndex = 0;
     let actionMatch;
-    while ((actionMatch = UNIVERSAL_RULE_ACTION_REGEX.exec(oracle))) {
+    while ((actionMatch = UNIVERSAL_RULE_ACTION_REGEX.exec(outcomeOracle))) {
         const action = normalizeMechanicToken(actionMatch[0]);
-        const isDrawStepLabel = action === 'draw' && /^\s+step\b/i.test(oracle.slice(actionMatch.index + actionMatch[0].length));
+        const isDrawStepLabel = action === 'draw' && /^\s+step\b/i.test(outcomeOracle.slice(actionMatch.index + actionMatch[0].length));
         if (action && !isDrawStepLabel) actions.add(action);
         if (UNIVERSAL_RULE_ACTION_REGEX.lastIndex === actionMatch.index) UNIVERSAL_RULE_ACTION_REGEX.lastIndex++;
     }
@@ -12210,16 +12211,21 @@ function buildUniversalMechanicProfile(card = null, text = '', parsedEffects = n
         if (effect.canonical?.outcome) canonicalOutcomes.add(normalizeMechanicToken(effect.canonical.outcome));
     }
 
-    const zones = collectRegexTokens(oracle, UNIVERSAL_ZONE_REGEX);
+    const zones = collectRegexTokens(outcomeOracle, UNIVERSAL_ZONE_REGEX);
     const context = {};
-    for (const [name, regex] of Object.entries(UNIVERSAL_CONTEXT_PATTERNS)) context[name] = collectRegexTokens(oracle, regex);
-    const resources = collectRegexTokens(oracle, UNIVERSAL_RESOURCE_REGEX);
-    const stats = collectRegexTokens(oracle, UNIVERSAL_STAT_REGEX);
-    const counters = collectRegexTokens(oracle, UNIVERSAL_COUNTER_REGEX);
-    const tokens = collectRegexGroupTokens(oracle, UNIVERSAL_TOKEN_REGEX);
-    const manaSymbols = collectRegexTokens(oracle, UNIVERSAL_MANA_SYMBOL_REGEX);
-    const polarity = polarityProfile(oracle);
-    const semanticMechanicBridge = buildSemanticMechanicBridgeProfile(card, oracle);
+    for (const [name, regex] of Object.entries(UNIVERSAL_CONTEXT_PATTERNS)) {
+        // Trigger vocabulary remains its own evidence channel; all other context describes the
+        // action that resolves, so a draw-event condition cannot masquerade as card acquisition.
+        const contextText = name === 'trigger' ? oracle : outcomeOracle;
+        context[name] = collectRegexTokens(contextText, regex);
+    }
+    const resources = collectRegexTokens(outcomeOracle, UNIVERSAL_RESOURCE_REGEX);
+    const stats = collectRegexTokens(outcomeOracle, UNIVERSAL_STAT_REGEX);
+    const counters = collectRegexTokens(outcomeOracle, UNIVERSAL_COUNTER_REGEX);
+    const tokens = collectRegexGroupTokens(outcomeOracle, UNIVERSAL_TOKEN_REGEX);
+    const manaSymbols = collectRegexTokens(outcomeOracle, UNIVERSAL_MANA_SYMBOL_REGEX);
+    const polarity = polarityProfile(outcomeOracle);
+    const semanticMechanicBridge = buildSemanticMechanicBridgeProfile(card, outcomeOracle);
 
     const atoms = new Set();
     keywords.forEach(v => atoms.add(`keyword:${v}`));
@@ -16833,6 +16839,10 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}
         pass: Boolean(corrosionMill) &&
             corrosionDrawEffects.length === 0 &&
             !corrosionCardAdvantage &&
+            !corrosion.mechanicProfile.actions.has('draw') &&
+            corrosion.mechanicProfile.actions.has('mill') &&
+            rhystic.mechanicProfile.actions.has('draw') &&
+            String(corrosionMill?.raw || '').toLowerCase().includes('mills') &&
             corrosionTrigger?.type === 'event' &&
             corrosionTrigger?.event === 'draw_card' &&
             corrosionTarget?.kind === 'each' &&
