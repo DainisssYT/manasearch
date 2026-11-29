@@ -1051,7 +1051,7 @@ async function main() {
     };
     const baselineOutputPath = path.join(__dirname, 'baselines', 'scoring-baseline-current.json');
     fs.mkdirSync(path.dirname(baselineOutputPath), { recursive: true });
-    fs.writeFileSync(baselineOutputPath, JSON.stringify(baselineSnapshot, null, 2) + '\\n', 'utf8');
+    fs.writeFileSync(baselineOutputPath, JSON.stringify(baselineSnapshot, null, 2) + '\n', 'utf8');
     console.log('Balanced scoring baseline:', JSON.stringify({
       pass: scoringBaseline.pass,
       scenarios: scoringBaseline.scenarioCount,

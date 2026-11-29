@@ -1,6 +1,6 @@
-/* ManaSearch build 20261129-1636 */
+/* ManaSearch build 20261129-1821 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261129-1636';
+const MANASEARCH_APP_BUILD = '20261129-1821';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -16580,7 +16580,7 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}
     const cardProfiles = [];
     const labels = ['same-mechanic', 'same-role-different-mechanic', 'surface-similarity-only', 'poor-match'];
     const channels = ['mechanical', 'functional', 'strategicRole', 'creatureStats'];
-    const round = value => Number.isFinite(Number(value)) ? Number(Number(value).toFixed(4)) : null;
+    const round = value => value == null ? null : (Number.isFinite(Number(value)) ? Number(Number(value).toFixed(4)) : null);
 
     const getProfile = id => {
         if (parsedById.has(id)) return parsedById.get(id);

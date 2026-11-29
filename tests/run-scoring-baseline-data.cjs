@@ -41,8 +41,8 @@ const statControl = scenarios.some(scenario => {
   const source = cards.get(scenario.sourceCardId);
   const decoy = scenario.candidates.find(candidate => candidate.label === 'surface-similarity-only');
   const candidate = decoy ? cards.get(decoy.cardId) : null;
-  return /\\bcreature\\b/i.test(source?.type_line || '') &&
-    /\\bcreature\\b/i.test(candidate?.type_line || '') &&
+  return /\bcreature\b/i.test(source?.type_line || '') &&
+    /\bcreature\b/i.test(candidate?.type_line || '') &&
     Number.isFinite(Number(source?.power)) && Number.isFinite(Number(source?.toughness)) &&
     Number.isFinite(Number(candidate?.power)) && Number.isFinite(Number(candidate?.toughness)) &&
     Number(source.power) === Number(candidate.power) && Number(source.toughness) === Number(candidate.toughness);

@@ -61,27 +61,6 @@
       "keywords": []
     },
     {
-      "id": "birds-of-paradise",
-      "name": "Birds of Paradise",
-      "type_line": "Creature — Bird",
-      "oracle_text": "Flying. {T}: Add one mana of any color.",
-      "source_url": "https://mtg.wtf/card/m12/165/Birds-of-Paradise",
-      "mana_cost": "{G}",
-      "cmc": 1,
-      "mana_value": 1,
-      "colors": [
-        "G"
-      ],
-      "color_identity": [
-        "G"
-      ],
-      "power": "0",
-      "toughness": "1",
-      "keywords": [
-        "Flying"
-      ]
-    },
-    {
       "id": "soul-warden",
       "name": "Soul Warden",
       "type_line": "Creature — Human Cleric",
@@ -116,6 +95,23 @@
         "W"
       ],
       "keywords": []
+    },
+    {
+      "id": "cultivate",
+      "name": "Cultivate",
+      "type_line": "Sorcery",
+      "oracle_text": "Search your library for up to two basic land cards, reveal those cards, put one onto the battlefield tapped and the other into your hand, then shuffle.",
+      "source_url": "https://mtg.wtf/card/m21/177/Cultivate",
+      "mana_cost": "{2}{G}",
+      "cmc": 3,
+      "mana_value": 3,
+      "colors": [
+        "G"
+      ],
+      "color_identity": [
+        "G"
+      ],
+      "keywords": []
     }
   ],
   "scenarios": [
@@ -132,9 +128,9 @@
           "rationale": "Taps to produce multiple colorless mana."
         },
         {
-          "cardId": "llanowar-elves",
+          "cardId": "cultivate",
           "label": "same-role-different-mechanic",
-          "rationale": "A reusable mana source and ramp role, but a creature rather than an artifact."
+          "rationale": "A land-search ramp spell that develops mana through land acceleration rather than tapping for mana."
         },
         {
           "cardId": "alhammarrets-archive",
@@ -161,9 +157,9 @@
           "rationale": "Another one-mana Elf that taps for green mana."
         },
         {
-          "cardId": "birds-of-paradise",
+          "cardId": "cultivate",
           "label": "same-role-different-mechanic",
-          "rationale": "A one-mana creature mana source with flexible color output and flying."
+          "rationale": "A ramp spell that advances the same mana-development role by finding lands instead of tapping a creature for mana."
         },
         {
           "cardId": "soul-warden",
