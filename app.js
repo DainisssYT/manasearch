@@ -1,6 +1,6 @@
-/* ManaSearch build 20261129-1928 */
+/* ManaSearch build 20261129-1942 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261129-1928';
+const MANASEARCH_APP_BUILD = '20261129-1942';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -6233,6 +6233,38 @@ function splitOracleRulesPreservingReminderText(oracleText) {
     return groups;
 }
 
+// Separate an ability's trigger condition from the action that resolves after it. In Magic
+// templating, the first clause before the comma is the event/timing condition; it is not itself
+// an effect. Keeping this boundary explicit prevents "Whenever you draw a card, each opponent
+// mills two cards" from becoming a card-draw effect while retaining the trigger for comparison.
+function splitOracleTriggerCondition(clauseText) {
+    const text = String(clauseText || '').trim();
+    const commaIndex = text.indexOf(',');
+    if (commaIndex < 0) return { triggerText: '', resolutionText: text };
+
+    const triggerText = text.slice(0, commaIndex).trim();
+    const beginsWithEventTrigger = /^(?:when|whenever)\\b/i.test(triggerText);
+    const beginsWithTurnTrigger = /^(?:at\\s+(?:the\\s+)?(?:beginning|start|end)\\s+of|during\\b|each\\b|every\\b)/i.test(triggerText) &&
+        Boolean(parseTurnTimingProfile(triggerText));
+    if (!beginsWithEventTrigger && !beginsWithTurnTrigger) {
+        return { triggerText: '', resolutionText: text };
+    }
+
+    const resolutionText = text.slice(commaIndex + 1).trim();
+    if (!resolutionText) return { triggerText: '', resolutionText: text };
+    return { triggerText, resolutionText };
+}
+
+// Text used for strategic acquisition roles must describe what the card does, not what event
+// happens to trigger it. This strips only leading event/timing conditions; action wording in the
+// resolution (including genuine draw-on-draw triggers) is preserved.
+function getOracleResolutionTextForRoles(oracleText) {
+    return splitOracleRulesPreservingReminderText(oracleText)
+        .map(group => splitOracleTriggerCondition(group.text).resolutionText || group.text)
+        .filter(Boolean)
+        .join(' ');
+}
+
 function parseClueTokenAbilityFromReminderText(reminderTexts) {
     const reminder = (Array.isArray(reminderTexts) ? reminderTexts : [reminderTexts]).filter(Boolean).join(' ');
     const quotePattern = /"([^"]+)"|“([^”]+)”/g;
@@ -8517,7 +8549,9 @@ function parseMTGEffect(oracleText, cardContext = null) {
             continue;
         }
 
-        const { costText, effectText } = splitActivationCost(clause);
+        const triggerSplit = splitOracleTriggerCondition(clause);
+        const clauseForParsing = triggerSplit.resolutionText || clause;
+        const { costText, effectText } = splitActivationCost(clauseForParsing);
 
         const parsed =
             parseCastTimingPermissionEffect(effectText) ||
@@ -8542,9 +8576,14 @@ function parseMTGEffect(oracleText, cardContext = null) {
                 target: /\btarget\b/i.test(effectText) ? "target" : null,
                 restriction: extractMTGRestrictions(effectText)
             };
-        parsed.raw = parsed.raw || clause;
+        parsed.raw = parsed.raw || effectText;
         parsed.parentRuleText = parsed.parentRuleText || parentRuleText;
         parsed.previousRuleText = parsed.previousRuleText || previousRuleText;
+        if (triggerSplit.triggerText) {
+            parsed.triggerConditionText = triggerSplit.triggerText;
+            // Keep the entire printed clause as context for trigger identity and repeatability.
+            parsed.contextClause = clause;
+        }
         if (reminderTexts.length) {
             parsed.reminderTexts = reminderTexts.slice();
             parsed.reminderText = reminderTexts.join(' ');
@@ -8566,7 +8605,7 @@ function parseMTGEffect(oracleText, cardContext = null) {
         // Layer in condition/payCost/additionalEffects for every clause type, not just the ones
         // whose specialized sub-parser happens to detect them - fills gaps only, so a sub-parser's
         // own (more precise) detection is never overwritten (project spec 2.3).
-        const extra = extractConditionsAndCosts(clause);
+        const extra = extractConditionsAndCosts(effectText);
         if (parsed.condition === undefined || parsed.condition === null) parsed.condition = extra.condition;
         if (!parsed.conditionDetail) parsed.conditionDetail = extra.conditionDetail;
         if (parsed.payCost === undefined || parsed.payCost === null) parsed.payCost = extra.payCost;
@@ -8636,6 +8675,10 @@ function parseMTGEffect(oracleText, cardContext = null) {
                 atom.isMode = true;
                 atom.modeGroupId = parsed.modeGroupId;
                 atom.modeCount = parsed.modeCount;
+            }
+            if (triggerSplit.triggerText) {
+                atom.triggerConditionText = triggerSplit.triggerText;
+                atom.contextClause = clause;
             }
             results.push(atom);
         }
@@ -9865,6 +9908,7 @@ function strategicRoleAdd(out, role, score, anchors, confidenceBoost = 0) {
 function inferStrategicRoleProfileUncached(card, parsedEffects = [], intentText = '') {
     const text = strategicRoleCardText(card);
     const lower = `${text} ${String(intentText || '')}`.toLowerCase();
+    const outcomeLower = getOracleResolutionTextForRoles(text).toLowerCase();
     const typeLine = String(card?.type_line || '').toLowerCase();
     annotateEffectRepeatability(card, parsedEffects, text);
     const roles = [];
@@ -9902,9 +9946,10 @@ function inferStrategicRoleProfileUncached(card, parsedEffects = [], intentText 
     // Recurring card advantage engine: a draw effect alone is too broad. Require repeated timing,
     // an activated resource payment, or explicit top-of-library/exile-to-hand acquisition. This
     // intentionally catches Arena, Dark Confidant and Necropotence despite different wording.
-    const directDraw = /\bdraw\s+(?:a|one|two|three|four|five|x)\s+cards?\b/.test(lower);
-    const handAcquisition = /\b(?:put|puts|return|returns)\b[^.]{0,90}\b(?:card|cards|that card|those cards)\b[^.]{0,50}\b(?:into|to) your hand\b/.test(lower);
-    const topCardAcquisition = /\b(?:reveal|exile)\s+the top card\b[^.]{0,100}\b(?:hand|put it into your hand|cards? exiled)\b/.test(lower);
+    const directDraw = (parsedEffects || []).some(isDirectCardDrawOutcome) ||
+        /\bdraw\s+(?:a|one|two|three|four|five|x)\s+cards?\b/.test(outcomeLower);
+    const handAcquisition = /\b(?:put|puts|return|returns)\b[^.]{0,90}\b(?:card|cards|that card|those cards)\b[^.]{0,50}\b(?:into|to) your hand\b/.test(outcomeLower);
+    const topCardAcquisition = /\b(?:reveal|exile)\s+the top card\b[^.]{0,100}\b(?:hand|put it into your hand|cards? exiled)\b/.test(outcomeLower);
     const recurringAcquisition = directDraw || handAcquisition || topCardAcquisition;
     const acquisitionText = /\bdraw(?:s)?\s+(?:a|one|two|three|four|five|\d+|x)\s+cards?\b|\b(?:put|puts|return|returns)\b[^.;]{0,100}\b(?:card|cards|it|them)\b[^.;]{0,60}\b(?:into|to) your hand\b|\b(?:reveal|exile)\s+the top card\b/i;
     const acquisitionIsRepeatable = (parsedEffects || []).some(e => {
@@ -9915,12 +9960,9 @@ function inferStrategicRoleProfileUncached(card, parsedEffects = [], intentText 
         // put it into your hand". The action atom can contain only "reveal"/"exile";
         // use its parent clause as the acquisition evidence, while repeatability still
         // comes from this same effect's annotated trigger/activation profile.
-        const acquisitionContext = [
-            e?.raw,
-            e?.contextClause,
-            e?.parentClauseRaw,
-            e?.canonical?.params?.raw
-        ].filter(Boolean).join(' ');
+        // Trigger context may itself contain "draw a card" (for example Psychic Corrosion).
+        // Acquisition must be evidenced by the effect's own resolution text, never its trigger.
+        const acquisitionContext = String(e?.raw || e?.canonical?.params?.raw || '');
         return e?.canonical?.function === 'card_draw' || acquisitionText.test(acquisitionContext);
     });
     // Investigate grants a reusable Clue token, whose rules-defined {2}, sacrifice it: draw a card
@@ -10092,6 +10134,7 @@ function extractNumericWords(text) {
 function buildStrategicRoleFingerprintUncached(card, parsedEffects = [], profile = []) {
     const text = strategicRoleCardText(card);
     const lower = text.toLowerCase();
+    const outcomeLower = getOracleResolutionTextForRoles(text).toLowerCase();
     const topRole = profile?.[0]?.role || null;
     annotateEffectRepeatability(card, parsedEffects, text);
     const recurring = (parsedEffects || []).some(e => getEffectRepeatabilityProfile(e)?.group === 'repeatable_engine');
@@ -10106,8 +10149,8 @@ function buildStrategicRoleFingerprintUncached(card, parsedEffects = [], profile
     const primaryManaProfile = primaryManaEffect?.manaOutput || null;
     const activationManaCost = primaryManaEffect?.activationCost || null;
     const drawAmount = Math.max(
-        ...[...lower.matchAll(/\bdraw\s+(\d+)\s+cards?\b/g)].map(m => Number(m[1])).filter(Number.isFinite),
-        /\bdraw\s+(?:a|one)\s+card\b/.test(lower) ? 1 : 0,
+        ...[...outcomeLower.matchAll(/\bdraw\s+(\d+)\s+cards?\b/g)].map(m => Number(m[1])).filter(Number.isFinite),
+        /\bdraw\s+(?:a|one)\s+card\b/.test(outcomeLower) ? 1 : 0,
         0
     );
     const lifePaid = /\b(?:pay|pays|lose|loses)\s+(?:(?:\d+|a|one)\s+)?life\b|\b(?:pay|pays)\s+life\b|\blose(?:s)?\s+life\s+(?:equal to|based on)\b|\breveal the top card\b|\bskip your draw step\b/.test(lower);
@@ -16762,6 +16805,60 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}
             vanillaCreatureComposite: statDecoy?.scores?.vanillaCreatureComposite ?? null
         }
     });
+
+    // Regression: Psychic Corrosion watches a draw event but mills opponents; it is not a
+    // card-acquisition engine. Rhystic Study is the positive control: its resolution really draws.
+    const corrosion = getProfile('psychic-corrosion');
+    const rhystic = getProfile('rhystic-study');
+    const corrosionMill = corrosion.effects.find(effect => effect?.canonical?.function === 'mill');
+    const corrosionDrawEffects = corrosion.effects.filter(isDirectCardDrawOutcome);
+    const corrosionCardAdvantage = corrosion.roleProfile.some(role => role.role === 'card_advantage_engine');
+    const rhysticDrawEffects = rhystic.effects.filter(isDirectCardDrawOutcome);
+    const rhysticCardAdvantage = rhystic.roleProfile.some(role => role.role === 'card_advantage_engine');
+    const corrosionToRhysticDetail = calculateMechanicalSimilarityDetailed(
+        corrosion.effects, rhystic.effects, corrosion.mechanicProfile, rhystic.mechanicProfile
+    );
+    const corrosionToRhysticFunctional = calculateFunctionalSimilarity(
+        corrosion.effects, rhystic.effects,
+        { universal: corrosionToRhysticDetail.universal, graphDetail: corrosionToRhysticDetail.graphDetail }
+    );
+    const corrosionToRhysticRole = calculateStrategicRoleScore(
+        corrosion.roleProfile, rhystic.roleProfile, corrosion.roleFingerprint, rhystic.roleFingerprint
+    );
+    const corrosionTrigger = corrosionMill?.triggerProfile || corrosionMill?.canonical?.params?.triggerProfile || null;
+    const corrosionTarget = corrosionMill?.targetProfile || corrosionMill?.canonical?.params?.targetProfile || null;
+    const corrosionRepeatability = getEffectRepeatabilityProfile(corrosionMill);
+    measurementChecks.push({
+        id: 'draw-trigger-is-not-counted-as-card-advantage',
+        pass: Boolean(corrosionMill) &&
+            corrosionDrawEffects.length === 0 &&
+            !corrosionCardAdvantage &&
+            corrosionTrigger?.type === 'event' &&
+            corrosionTrigger?.event === 'draw_card' &&
+            corrosionTarget?.kind === 'each' &&
+            corrosionTarget?.object === 'opponent' &&
+            corrosionRepeatability?.group === 'repeatable_engine' &&
+            rhysticDrawEffects.length > 0 &&
+            rhysticCardAdvantage &&
+            corrosionToRhysticRole < 0.5 &&
+            corrosionToRhysticFunctional < 0.65,
+        observed: {
+            corrosionFunctions: [...new Set(corrosion.effects.map(effect => effect?.canonical?.function).filter(Boolean))],
+            corrosionRoles: corrosion.roleProfile.map(role => role.role),
+            corrosionTrigger,
+            corrosionTarget,
+            corrosionRepeatability,
+            rhysticFunctions: [...new Set(rhystic.effects.map(effect => effect?.canonical?.function).filter(Boolean))],
+            rhysticRoles: rhystic.roleProfile.map(role => role.role),
+            rhysticDirectDrawEffectCount: rhysticDrawEffects.length,
+            pairScores: {
+                mechanical: round(corrosionToRhysticDetail?.score),
+                functional: round(corrosionToRhysticFunctional),
+                strategicRole: round(corrosionToRhysticRole)
+            }
+        }
+    });
+
     const incorrectlyRankedZeroEvidence = caseResults.flatMap(test => test.candidates.flatMap(candidate =>
         channels.filter(channel => candidate.scores[channel] != null &&
             Number(candidate.scores[channel]) <= 0 && candidate.ranks[channel] != null)
