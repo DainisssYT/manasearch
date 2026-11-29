@@ -55,6 +55,9 @@ const rolePairs = baseline.rolePairs || [];
 const rolePairIds = new Set();
 const rolePairCounts = Object.fromEntries(requiredRoles.map(role => [role, { 'same-role': 0, 'not-same-role': 0 }]));
 assert.ok(rolePairs.length >= 16, 'strategic-role baseline requires at least sixteen manually labeled pairs');
+const arcaneSignet = cards.get('arcane-signet');
+assert.equal(arcaneSignet?.cmc, 2, 'Arcane Signet role fixture must retain its two-mana cost');
+assert.equal(arcaneSignet?.mana_cost, '{2}', 'Arcane Signet role fixture must retain its generic two-mana cost');
 for (const pair of rolePairs) {
   assert.ok(pair.id && pair.role && pair.sourceCardId && pair.candidateCardId && pair.rationale, 'role pair metadata must be complete');
   assert.ok(requiredRoles.includes(pair.role), pair.id + ' uses an unsupported strategic role');
