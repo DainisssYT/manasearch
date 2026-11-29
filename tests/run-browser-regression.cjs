@@ -1030,7 +1030,7 @@ async function main() {
       suitePasses.push(false);
     }
     const baselineSnapshot = {
-      schema: 'manasearch-scoring-baseline-snapshot-v1',
+      schema: 'manasearch-scoring-baseline-snapshot-v2',
       generatedAt: new Date().toISOString(),
       sourceCommit: process.env.GITHUB_SHA || null,
       appBuild: (fs.readFileSync(path.join(root, 'app.js'), 'utf8').match(/const MANASEARCH_APP_BUILD = '([^']+)'/) || [])[1] || null,
@@ -1039,9 +1039,12 @@ async function main() {
         title: scoringBaselineFixture.title,
         curatedOn: scoringBaselineFixture.curatedOn,
         scenarioCount: scoringBaseline.scenarioCount,
-        candidateCount: scoringBaseline.candidateCount
+        candidateCount: scoringBaseline.candidateCount,
+        rolePairCount: scoringBaseline.rolePairCount
       },
       summary: scoringBaseline.summaryByLabel,
+      rolePairSummary: scoringBaseline.rolePairSummary,
+      rolePairResults: scoringBaseline.rolePairResults,
       intentSummary: scoringBaseline.intentSummary,
       measurementChecks: scoringBaseline.measurementChecks,
       labelCounts: scoringBaseline.labelCounts,
