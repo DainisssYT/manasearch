@@ -1,6 +1,6 @@
-/* ManaSearch build 20261129-2055 */
+/* ManaSearch build 20261129-2056 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261129-2055';
+const MANASEARCH_APP_BUILD = '20261129-2056';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -16941,13 +16941,29 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}
     // These measurements record current role-channel behavior without assuming a target score
     // or changing the production scorer's weights.
     const rolePairResults = [];
+    const rolePairRoleMembers = {
+        'mana-acceleration': ['fast_mana', 'land_ramp', 'catch_up_ramp'],
+        'repeatable-card-advantage': ['card_advantage_engine'],
+        'token-production': ['token_production', 'token_engine', 'token_multiplier'],
+        'sacrifice-outlet': ['sacrifice_outlet']
+    };
     for (const pair of (benchmark.rolePairs || [])) {
         try {
             const source = getProfile(pair.sourceCardId);
             const candidate = getProfile(pair.candidateCardId);
+            const allowedRoles = rolePairRoleMembers[pair.role] || [];
+            const sourceRoleScope = source.roleProfile.filter(role => allowedRoles.includes(role.role));
+            const candidateRoleScope = candidate.roleProfile.filter(role => allowedRoles.includes(role.role));
+            const sourceFingerprint = allowedRoles.includes(source.roleFingerprint?.role) ? source.roleFingerprint : null;
+            const candidateFingerprint = allowedRoles.includes(candidate.roleFingerprint?.role) ? candidate.roleFingerprint : null;
+            // Score only the requested role family. A card's unrelated token or removal role
+            // must not make it appear to match a sacrifice-outlet pair, for example.
             const score = calculateStrategicRoleScore(
-                source.roleProfile, candidate.roleProfile, source.roleFingerprint, candidate.roleFingerprint
+                sourceRoleScope, candidateRoleScope, sourceFingerprint, candidateFingerprint
             );
+            const summarizeRoles = roles => roles.map(role => ({
+                role: role.role, group: role.group, confidence: round(role.confidence), evidence: role.evidence
+            }));
             rolePairResults.push({
                 id: pair.id,
                 role: pair.role,
@@ -16958,12 +16974,10 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}
                 label: pair.label,
                 rationale: pair.rationale || '',
                 strategicRoleScore: round(score),
-                sourceRoles: source.roleProfile.map(role => ({
-                    role: role.role, group: role.group, confidence: round(role.confidence), evidence: role.evidence
-                })),
-                candidateRoles: candidate.roleProfile.map(role => ({
-                    role: role.role, group: role.group, confidence: round(role.confidence), evidence: role.evidence
-                }))
+                sourceRoles: summarizeRoles(sourceRoleScope),
+                candidateRoles: summarizeRoles(candidateRoleScope),
+                sourceOtherRoles: summarizeRoles(source.roleProfile.filter(role => !allowedRoles.includes(role.role))),
+                candidateOtherRoles: summarizeRoles(candidate.roleProfile.filter(role => !allowedRoles.includes(role.role)))
             });
         } catch (error) {
             failures.push({ id: pair?.id || 'unknown-role-pair', error: error?.message || String(error) });
