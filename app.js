@@ -17086,6 +17086,41 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}
         }
     });
 
+    // Role profile checks validate evidence and coverage independently from score tuning.
+    const wildGrowth = getProfile('wild-growth');
+    const raiseAlarm = getProfile('raise-the-alarm');
+    const spawningPit = getProfile('spawning-pit');
+    const villageRites = getProfile('village-rites');
+    const hasRole = (entry, role) => entry.roleProfile.some(item => item.role === role);
+    const evidenceKeys = ['actions', 'resources', 'timing', 'repeatability', 'costs', 'restrictions'];
+    const allRoleEvidenceStructured = [wildGrowth, raiseAlarm, spawningPit, villageRites, rhystic].every(entry =>
+        entry.roleProfile.every(role =>
+            Number.isFinite(Number(role.confidence)) &&
+            Number(role.confidence) >= 0.35 && Number(role.confidence) <= 0.98 &&
+            evidenceKeys.every(key => Array.isArray(role.evidence?.[key])) &&
+            Array.isArray(role.evidence?.confidenceEvidence)
+        )
+    );
+    measurementChecks.push({
+        id: 'strategic-role-profiles-have-confidence-and-structured-evidence',
+        pass: allRoleEvidenceStructured &&
+            hasRole(wildGrowth, 'fast_mana') &&
+            hasRole(rhystic, 'card_advantage_engine') &&
+            hasRole(raiseAlarm, 'token_production') &&
+            hasRole(spawningPit, 'token_production') &&
+            hasRole(spawningPit, 'sacrifice_outlet') &&
+            !hasRole(villageRites, 'sacrifice_outlet'),
+        observed: {
+            allRoleEvidenceStructured,
+            wildGrowthRoles: wildGrowth.roleProfile.map(role => role.role),
+            rhysticRoles: rhystic.roleProfile.map(role => role.role),
+            raiseAlarmRoles: raiseAlarm.roleProfile.map(role => role.role),
+            spawningPitRoles: spawningPit.roleProfile.map(role => role.role),
+            villageRitesRoles: villageRites.roleProfile.map(role => role.role),
+            multiRoleSacrificeTokenProfile: hasRole(spawningPit, 'token_production') && hasRole(spawningPit, 'sacrifice_outlet')
+        }
+    });
+
     const incorrectlyRankedZeroEvidence = caseResults.flatMap(test => test.candidates.flatMap(candidate =>
         channels.filter(channel => candidate.scores[channel] != null &&
             Number(candidate.scores[channel]) <= 0 && candidate.ranks[channel] != null)
