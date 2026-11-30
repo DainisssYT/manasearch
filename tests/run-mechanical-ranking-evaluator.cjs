@@ -179,7 +179,7 @@ async function main() {
       const strictSeparation = scoreable && worstCaseMargin > 0;
 
       return {
-        id: item.id, family: item.family, sourceCardId: item.sourceCardId,
+        id: item.id, family: item.family, split: item.split || 'development', sourceCardId: item.sourceCardId,
         sourceName: benchmark.cards.find(card => card.id === item.sourceCardId)?.name || item.sourceCardId,
         query: item.query, rationale: item.rationale, orderingRationale: item.orderingRationale,
         expectedOrder: item.expectedOrder,
@@ -195,6 +195,25 @@ async function main() {
     const familyResults = requiredFamilies.map(family =>
       summarizeFamily(family, caseResults.filter(item => item.family === family))
     );
+    // Keep the new held-out cohort visible on its own instead of hiding it inside development-set totals.
+    const splitResults = ['development', 'held-out'].map(split => {
+      const splitCases = caseResults.filter(item => item.split === split);
+      const comparisons = splitCases.reduce((sum, item) => sum + item.pairwiseComparisons, 0);
+      const points = splitCases.reduce((sum, item) => sum + item.pairwisePoints, 0);
+      const strictPasses = splitCases.filter(item => item.strictSeparation).length;
+      return {
+        split,
+        cases: splitCases.length,
+        strictSeparationPasses: strictPasses,
+        strictSeparationRate: splitCases.length ? round(strictPasses / splitCases.length) : null,
+        pairwisePositiveWins: round(points),
+        pairwiseComparisons: comparisons,
+        pairwiseAccuracy: comparisons ? round(points / comparisons) : null,
+        families: requiredFamilies.map(family =>
+          summarizeFamily(family, splitCases.filter(item => item.family === family))
+        )
+      };
+    });
     const totalComparisons = caseResults.reduce((sum, item) => sum + item.pairwiseComparisons, 0);
     const totalPairwisePoints = caseResults.reduce((sum, item) => sum + item.pairwisePoints, 0);
     const totalStrictPasses = caseResults.filter(item => item.strictSeparation).length;
@@ -251,6 +270,7 @@ async function main() {
         exactExpectedOrderCases: caseResults.filter(item => item.exactOrderMatch).length
       },
       families: familyResults,
+      splits: splitResults,
       thresholds: thresholdResults,
       cases: caseResults,
       scorerDiagnostics: {
