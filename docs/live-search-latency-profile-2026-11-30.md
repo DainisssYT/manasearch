@@ -9,7 +9,7 @@
 
 ## Suite-level stage budget
 
-Stage durations are summed over the 12 scenarios within each independent run, then summarized across five runs. Share uses candidate median stage sum divided by candidate median instrumented total.
+Stage durations are summed over the 12 scenarios within each independent run, then summarized across five runs. Share uses candidate median stage sum divided by candidate median instrumented total. Individual stage medians are summarized independently, so shares may not sum to exactly 100%.
 
 | Stage | Baseline median ms | Candidate median ms | Δ ms | Δ % | Candidate share | Candidate range ms | Candidate SD ms |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -26,20 +26,20 @@ Candidate median instrumented total across scenarios: **130,407 ms** per 12-scen
 
 Sorted by candidate median `totalMs`. Values and ranges are across five independent runs.
 
-| Scenario | Median total ms | Retrieval | Hydration | Scoring | Ranking | Render | Scored candidates | Scoring ms / candidate | Total range ms |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| White Board Wipe Rule Matcher | 22,332 | 21,877 | 9 | 426 | 3 | 6 | 12 | 35.50 | 525 |
-| Fast Mana Artifacts (Archetypal Role) | 17,029 | 1,483 | 5,446 | 9,961 | 41 | 39 | 3,370 | 2.96 | 180 |
-| Recurring Card Advantage For Life (Semantic Analogy) | 16,924 | 1,185 | 4,672 | 10,944 | 34 | 34 | 3,540 | 3.09 | 427 |
-| Grand Arbiter Cost-Reduction Line | 14,599 | 1,443 | 4,063 | 8,982 | 17 | 24 | 2,970 | 3.02 | 287 |
-| Black Cheap Reanimation Engines | 13,816 | 1,666 | 3,565 | 8,378 | 23 | 25 | 2,218 | 3.78 | 212 |
-| Blue Merfolk Tribal Lords | 12,556 | 1,182 | 3,083 | 8,204 | 25 | 24 | 1,677 | 4.89 | 221 |
-| Modal Blue Instants (Modal Cards) | 10,483 | 1,089 | 2,578 | 6,703 | 21 | 36 | 2,052 | 3.27 | 86 |
-| Red Low-Cost Instant Burn Spells | 9,531 | 1,412 | 1,960 | 6,021 | 23 | 31 | 1,517 | 3.97 | 155 |
-| Low-Cost Blue Interaction | 4,478 | 1,240 | 298 | 2,877 | 5 | 28 | 230 | 12.51 | 99 |
-| Unconditional Counter Exact Sentence | 3,446 | 1,737 | 19 | 1,644 | 2 | 18 | 123 | 13.37 | 38 |
-| White Catch-Up Land Ramp | 3,255 | 1,879 | 12 | 1,334 | 1 | 11 | 31 | 43.03 | 67 |
-| Green Token Engine Synergies | 2,062 | 1,897 | 35 | 118 | 0 | 1 | 2 | 59.00 | 71 |
+| Scenario | Median total ms | Retrieval | Hydration | Scoring | Ranking | Render | Scored candidates | Total range ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| White Board Wipe Rule Matcher | 22,332 | 21,877 | 9 | 426 | 3 | 6 | 12 | 525 |
+| Fast Mana Artifacts (Archetypal Role) | 17,029 | 1,483 | 5,446 | 9,961 | 41 | 39 | 3,370 | 180 |
+| Recurring Card Advantage For Life (Semantic Analogy) | 16,924 | 1,185 | 4,672 | 10,944 | 34 | 34 | 3,540 | 427 |
+| Grand Arbiter Cost-Reduction Line | 14,599 | 1,443 | 4,063 | 8,982 | 17 | 24 | 2,970 | 287 |
+| Black Cheap Reanimation Engines | 13,816 | 1,666 | 3,565 | 8,378 | 23 | 25 | 2,218 | 212 |
+| Blue Merfolk Tribal Lords | 12,556 | 1,182 | 3,083 | 8,204 | 25 | 24 | 1,677 | 221 |
+| Modal Blue Instants (Modal Cards) | 10,483 | 1,089 | 2,578 | 6,703 | 21 | 36 | 2,052 | 86 |
+| Red Low-Cost Instant Burn Spells | 9,531 | 1,412 | 1,960 | 6,021 | 23 | 31 | 1,517 | 155 |
+| Low-Cost Blue Interaction | 4,478 | 1,240 | 298 | 2,877 | 5 | 28 | 230 | 99 |
+| Unconditional Counter Exact Sentence | 3,446 | 1,737 | 19 | 1,644 | 2 | 18 | 123 | 38 |
+| White Catch-Up Land Ramp | 3,255 | 1,879 | 12 | 1,334 | 1 | 11 | 31 | 67 |
+| Green Token Engine Synergies | 2,062 | 1,897 | 35 | 118 | 0 | 1 | 2 | 71 |
 
 ## All scenario stage medians
 
@@ -60,10 +60,10 @@ Sorted by candidate median `totalMs`. Values and ranges are across five independ
 
 ## Focused findings
 
-- **White Board Wipe Rule Matcher** is the slowest case: 22,332 ms median, of which 21,877 ms (98.0%) is retrieval. It returns/scored only 12 candidates, while its query plan has 5 functional query clauses. Its local retrieval streams report fully covered searches against a 39,412-card corpus. This is a query-planning/index-execution hotspot, not a result-volume or scoring hotspot.
-- **Fast Mana Artifacts (Archetypal Role)** takes 17,029 ms median; semantic hydration is 5,446 ms (32.0%) and scoring is 9,961 ms (58.5%) across 3,370 scored candidates. The dominant opportunity is reusing hydrated/parsed candidate data and reducing expensive per-candidate score work without sacrificing recall.
-- **Recurring Card Advantage For Life (Semantic Analogy)** takes 16,924 ms median; semantic hydration is 4,672 ms (27.6%) and scoring is 10,944 ms (64.7%) across 3,540 scored candidates. The dominant opportunity is reusing hydrated/parsed candidate data and reducing expensive per-candidate score work without sacrificing recall.
-- **Grand Arbiter Cost-Reduction Line** takes 14,599 ms median; semantic hydration is 4,063 ms (27.8%) and scoring is 8,982 ms (61.5%) across 2,970 scored candidates. The dominant opportunity is reusing hydrated/parsed candidate data and reducing expensive per-candidate score work without sacrificing recall.
+- **White Board Wipe Rule Matcher** is the slowest case: 22,332 ms median (range 525 ms), of which 21,877 ms (98.0%; run-to-run range 501 ms) is retrieval. It returns/scored only 12 candidates, while its query plan has 5 functional query clauses. Its local retrieval streams report fully covered searches against a 39,412-card corpus. This is a query-planning/index-execution hotspot, not a result-volume or scoring hotspot.
+- **Fast Mana Artifacts (Archetypal Role)** takes 17,029 ms median (total range 180 ms); semantic hydration is 5,446 ms (stage range 91 ms; 32.0%) and scoring is 9,961 ms (stage range 70 ms; 58.5%) across 3,370 scored candidates. The dominant opportunity is reusing hydrated/parsed candidate data and reducing expensive per-candidate score work without sacrificing recall.
+- **Recurring Card Advantage For Life (Semantic Analogy)** takes 16,924 ms median (total range 427 ms); semantic hydration is 4,672 ms (stage range 163 ms; 27.6%) and scoring is 10,944 ms (stage range 199 ms; 64.7%) across 3,540 scored candidates. The dominant opportunity is reusing hydrated/parsed candidate data and reducing expensive per-candidate score work without sacrificing recall.
+- **Grand Arbiter Cost-Reduction Line** takes 14,599 ms median (total range 287 ms); semantic hydration is 4,063 ms (stage range 90 ms; 27.8%) and scoring is 8,982 ms (stage range 184 ms; 61.5%) across 2,970 scored candidates. The dominant opportunity is reusing hydrated/parsed candidate data and reducing expensive per-candidate score work without sacrificing recall.
 - **Ranking and render are not current bottlenecks.** Across the candidate suite they account for about 0.2% each of the instrumented stage budget; improving sort speed will not materially move end-to-end search latency.
 - Candidate-vs-baseline suite stage medians are close: the overall instrumented total moves by +0.62%. Treat the per-stage deltas as profiling context, not a statistically powered performance claim.
 
