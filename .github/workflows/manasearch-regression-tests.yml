@@ -63,6 +63,7 @@ jobs:
         run: node tests/run-browser-regression.cjs
 
       - name: Evaluate mechanical ranking with production scorer
+        if: always()
         run: node tests/run-mechanical-ranking-evaluator.cjs
 
       - name: Upload mechanical ranking evaluation report
