@@ -43,7 +43,7 @@ jobs:
           retention-days: 30
 
   stability-comparison:
-    # Pinned baseline is Agent 1 candidate's parent; candidate SHA is the isolated Agent 1 change.
+    # Pinned baseline is Agent 1 candidate's parent; candidate SHA is the requested current PR head under revalidation.
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -62,7 +62,7 @@ jobs:
       - name: Check out pinned Agent 1 candidate
         uses: actions/checkout@v6
         with:
-          ref: 530b07a491c1cb037f886acd211a8b92b88bcc11
+          ref: 39a9bc674d428db69506e54e8e0215370caf01f0
           path: candidate
           fetch-depth: 1
 
@@ -74,9 +74,9 @@ jobs:
       - name: Verify the same benchmark tools are present at both pins
         run: |
           cmp baseline/tests/run-live-search-benchmark.cjs candidate/tests/run-live-search-benchmark.cjs
-          cmp baseline/tests/run-live-search-stability.cjs candidate/tests/run-live-search-stability.cjs
           sha256sum baseline/tests/run-live-search-benchmark.cjs candidate/tests/run-live-search-benchmark.cjs
-          sha256sum baseline/tests/run-live-search-stability.cjs candidate/tests/run-live-search-stability.cjs
+          # The stability wrapper includes a tested numeric-scenario-ID summary fix on the
+          # candidate side. It is intentionally normalized in the next step for both pins.
 
       - name: Apply the common stability summary wrapper
         run: |
@@ -103,7 +103,7 @@ jobs:
             echo "playwright_version=1.55.0"
             echo "chromium=Playwright-managed Chromium for Playwright 1.55.0"
             echo "baseline_commit=7d7d155d5d2afbee27f4d328ad216148f58483f1"
-            echo "candidate_commit=530b07a491c1cb037f886acd211a8b92b88bcc11"
+            echo "candidate_commit=39a9bc674d428db69506e54e8e0215370caf01f0"
           } > "${RUNNER_TEMP}/manasearch-stability/environment.txt"
 
       - name: Run five isolated baseline measurements
@@ -125,7 +125,7 @@ jobs:
           MANASEARCH_PLAYWRIGHT_VERSION: "1.55.0"
           MANASEARCH_CHROMIUM_INSTALL: "Playwright-managed Chromium 140.0.7339.16 (Playwright build v1187)"
           MANASEARCH_BASELINE_COMMIT: "7d7d155d5d2afbee27f4d328ad216148f58483f1"
-          MANASEARCH_CANDIDATE_COMMIT: "530b07a491c1cb037f886acd211a8b92b88bcc11"
+          MANASEARCH_CANDIDATE_COMMIT: "39a9bc674d428db69506e54e8e0215370caf01f0"
         run: |
           node tests/compare-live-search-stability.cjs \
             "${RUNNER_TEMP}/manasearch-stability/baseline/summary.json" \
