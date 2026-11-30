@@ -9,12 +9,15 @@ const benchmark = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
 const requiredFamilies = ['removal', 'counterspells', 'reanimation', 'mana-acceleration'];
 const requiredLabels = ['same-mechanic', 'hard-negative'];
 const requiredAxes = ['action', 'target', 'zone', 'restriction', 'cost', 'timing'];
+const requiredSplits = ['development', 'held-out'];
+const requiredHeldOutFamilies = ['removal', 'reanimation', 'mana-acceleration'];
 const cards = new Map((benchmark.cards || []).map(card => [card.id, card]));
 const cases = benchmark.cases || [];
 const caseIds = new Set();
 const labelCounts = Object.fromEntries(requiredLabels.map(label => [label, 0]));
 const familyCounts = Object.fromEntries(requiredFamilies.map(family => [family, { cases: 0, positives: 0, negatives: 0 }]));
 const axisCounts = Object.fromEntries(requiredAxes.map(axis => [axis, 0]));
+const splitCounts = Object.fromEntries(requiredSplits.map(split => [split, 0]));
 
 assert.equal(benchmark.schemaVersion, 1, 'unsupported mechanical-ranking benchmark schema');
 assert.ok(benchmark.title && benchmark.description, 'benchmark title and description are required');
@@ -22,6 +25,9 @@ assert.deepEqual((benchmark.labels || []).map(label => label.id).sort(), require
   'the fixture must define each mechanical-ranking label exactly once');
 assert.deepEqual((benchmark.contrastAxes || []).slice().sort(), requiredAxes.slice().sort(),
   'the fixture must define all supported hard-negative contrast axes exactly once');
+assert.deepEqual((benchmark.splits || []).map(split => split.id).sort(), requiredSplits.slice().sort(),
+  'the fixture must define development and held-out splits exactly once');
+assert.ok(benchmark.splits.every(split => split.meaning), 'each benchmark split needs a definition');
 assert.ok(cards.size >= 20, 'mechanical benchmark must contain a useful standalone card catalog');
 assert.equal(cards.size, (benchmark.cards || []).length, 'card IDs must be unique');
 
@@ -37,6 +43,8 @@ for (const family of requiredFamilies) {
 for (const item of cases) {
   assert.ok(item.id && item.query && item.rationale && item.orderingRationale, 'case metadata and ordering rationale are required');
   assert.ok(requiredFamilies.includes(item.family), item.id + ' has an unsupported mechanic family');
+  assert.ok(requiredSplits.includes(item.split), item.id + ' must declare development or held-out split');
+  splitCounts[item.split]++;
   assert.ok(!caseIds.has(item.id), 'case IDs must be unique: ' + item.id);
   caseIds.add(item.id);
   assert.ok(cards.has(item.sourceCardId), item.id + ' references a missing source card');
@@ -96,7 +104,23 @@ for (const axis of requiredAxes) {
   assert.ok(axisCounts[axis] > 0, 'hard negatives must cover the ' + axis + ' contrast axis');
 }
 
+const developmentCardIds = new Set(cases
+  .filter(item => item.split === 'development')
+  .flatMap(item => [item.sourceCardId, ...item.candidates.map(candidate => candidate.cardId)]));
+const heldOutCases = cases.filter(item => item.split === 'held-out');
+const heldOutCardIds = heldOutCases.flatMap(item => [item.sourceCardId, ...item.candidates.map(candidate => candidate.cardId)]);
+assert.equal(splitCounts.development, 9, 'the original development set must remain nine cases');
+assert.equal(splitCounts['held-out'], 3, 'the held-out set must contain exactly three new cases');
+assert.deepEqual(Array.from(new Set(heldOutCases.map(item => item.family))).sort(),
+  requiredHeldOutFamilies.slice().sort(), 'held-out cases must cover removal, reanimation, and mana acceleration');
+assert.equal(new Set(heldOutCardIds).size, heldOutCardIds.length,
+  'held-out source and candidate cards must be unique across held-out cases');
+for (const cardId of heldOutCardIds) {
+  assert.ok(!developmentCardIds.has(cardId), 'held-out card must not appear in development cases: ' + cardId);
+}
+
 console.log('Mechanical ranking benchmark validation passed.');
+console.log('Cases by split: ' + requiredSplits.map(split => split + ' ' + splitCounts[split]).join(' | '));
 console.log('Cases by family: ' + requiredFamilies.map(family => family + ' ' + familyCounts[family].cases).join(' | '));
 console.log('Candidates: ' + (cases.length * 4) + ' (' + labelCounts['same-mechanic'] + ' same-mechanic, ' + labelCounts['hard-negative'] + ' hard-negative; 50/50).');
 console.log('Hard-negative contrast axes: ' + requiredAxes.map(axis => axis + ' ' + axisCounts[axis]).join(' | '));
