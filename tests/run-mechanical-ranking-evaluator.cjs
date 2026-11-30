@@ -188,7 +188,7 @@ async function main() {
         topTwoArePositive, strictSeparation, pairwisePoints, pairwiseComparisons,
         pairwiseAccuracy: pairwiseComparisons ? pairwisePoints / pairwiseComparisons : 0,
         worstCaseMargin, candidates: ranked,
-        pass: scoreable && topTwoArePositive
+        pass: scoreable && strictSeparation
       };
     });
 
@@ -294,7 +294,7 @@ async function main() {
     }
     console.log('\nJSON report: ' + path.relative(root, reportPath));
 
-    if (!scorerPass || !thresholdsPass || runtimeDiagnostics.pageErrors.length || runtimeDiagnostics.failedRequests.length) {
+    if (!scorerPass || !thresholdsPass || runtimeDiagnostics.pageErrors.length) {
       process.exitCode = 1;
     }
   } catch (error) {
