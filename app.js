@@ -17581,7 +17581,7 @@ try { window.runManaSearchRealCardBenchmarkSuite = runManaSearchRealCardBenchmar
 // Balanced, labeled baseline for the production scoring components. It records per-channel ranks
 // and scores while pinning strategic-role separation thresholds against curated positive and
 // negative pairs. Mechanical and functional scoring remain independently measured.
-function runManaSearchScoringBaselineSuite({ benchmark = null, cardSelectionBenchmark = null, log = true } = {})
+function runManaSearchScoringBaselineSuite({ benchmark = null, cardSelectionBenchmark = null, log = true } = {}) {
     const cards = Array.isArray(benchmark?.cards) ? benchmark.cards : [];
     const scenarios = Array.isArray(benchmark?.scenarios) ? benchmark.scenarios : [];
     const byId = new Map(cards.map(card => [String(card.id || ''), card]));
