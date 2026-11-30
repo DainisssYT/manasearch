@@ -1,6 +1,6 @@
-/* ManaSearch build 20261130-1942 */
+/* ManaSearch build 20261130-1954 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261130-1942';
+const MANASEARCH_APP_BUILD = '20261130-1954';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -10032,7 +10032,7 @@ function getStrategicTutorSearchDescriptor(card) {
         else searchScopes.add('restricted-card');
     }
     if (/\b(?:put|place)\b[^.;]{0,140}\b(?:into|to)\s+your hand\b/i.test(text)) searchDestinations.add('hand');
-    if (/\b(?:put|place)\b[^.;]{0,140}\b(?:on|onto)\s+(?:the )?top of your library\b/i.test(text)) searchDestinations.add('top-library');
+    if (/\b(?:put|place)\b[^.;]{0,140}\b(?:on|onto)\s+(?:the )?top(?: of your library)?\b/i.test(text)) searchDestinations.add('top-library');
     if (/\b(?:put|place)\b[^.;]{0,160}\b(?:onto|to) the battlefield\b/i.test(text)) searchDestinations.add('battlefield');
     if (/\bexile\b/i.test(text)) searchDestinations.add('exile');
     if (!searchDestinations.size) searchDestinations.add('unspecified');
@@ -10092,11 +10092,17 @@ function getStrategicProtectionDescriptor(card) {
         if (split.triggerText && /\b(?:gain|gains|have|has|get|gets)\b[^.;]{0,100}\b(?:hexproof|shroud|indestructible|ward|protection from)\b/i.test(clause)) {
             clause = split.triggerText + ', ' + clause;
         }
-        const grantPattern = /\b(?:gain|gains|have|has|get|gets)\b[^.;]{0,110}\b(hexproof|shroud|indestructible|ward|protection from)\b/gi;
-        let grant;
-        while ((grant = grantPattern.exec(clause))) {
-            const method = grant[1].toLowerCase() === 'protection from' ? 'protection_from' : grant[1].toLowerCase();
-            addMethodForClause(method, clause);
+        const hasGrantedProtection = /\b(?:gain|gains|have|has|get|gets)\b[^.;]{0,110}\b(?:hexproof|shroud|indestructible|ward|protection from)\b/i.test(clause);
+        if (hasGrantedProtection) {
+            for (const [method, pattern] of [
+                ['hexproof', /\bhexproof\b/i],
+                ['shroud', /\bshroud\b/i],
+                ['indestructible', /\bindestructible\b/i],
+                ['ward', /\bward\b/i],
+                ['protection_from', /\bprotection from\b/i]
+            ]) {
+                if (pattern.test(clause)) addMethodForClause(method, clause);
+            }
         }
         const actionPatterns = [
             ['targeting_immunity', /\b(?:can't|cannot) be (?:the )?targets? of spells? or abilities\b/i],
@@ -17766,6 +17772,45 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}
             parallelLivesRoles: parallelLives.roleProfile.map(role => role.role),
             vorinclexRoles: vorinclex.roleProfile.map(role => role.role),
             vorinclexFunctions: [...new Set(vorinclex.effects.map(effect => effect?.canonical?.function).filter(Boolean))]
+        }
+    });
+
+    // A targeted shield protects one selected card; keep it distinct from a board-wide shield.
+    // Trigger-only mentions of hexproof must not be mistaken for an effect that grants it.
+    const singleTargetShieldCard = {
+        name: 'Single-Target Shield Unit Test',
+        type_line: 'Instant',
+        oracle_text: 'Target creature you control gains indestructible until end of turn.'
+    };
+    const singleTargetShieldEffects = annotateEffectRepeatability(
+        singleTargetShieldCard,
+        parseMTGEffect(singleTargetShieldCard.oracle_text),
+        singleTargetShieldCard.oracle_text
+    );
+    const singleTargetShieldProfile = inferStrategicRoleProfile(singleTargetShieldCard, singleTargetShieldEffects, '');
+    const singleTargetShieldEvidence = singleTargetShieldProfile.find(role => role.role === 'protection')?.evidence || null;
+    const protectionTriggerOnlyCard = {
+        name: 'Protection Trigger Unit Test',
+        type_line: 'Enchantment',
+        oracle_text: 'Whenever a creature you control gains hexproof, draw a card.'
+    };
+    const protectionTriggerOnlyEffects = annotateEffectRepeatability(
+        protectionTriggerOnlyCard,
+        parseMTGEffect(protectionTriggerOnlyCard.oracle_text),
+        protectionTriggerOnlyCard.oracle_text
+    );
+    const protectionTriggerOnlyProfile = inferStrategicRoleProfile(protectionTriggerOnlyCard, protectionTriggerOnlyEffects, '');
+    measurementChecks.push({
+        id: 'single-card-protection-is-scoped-and-trigger-mentions-do-not-create-it',
+        pass: singleTargetShieldEvidence?.protectionScopes?.includes('single') === true &&
+            singleTargetShieldEvidence?.protectionTargets?.includes('creature') === true &&
+            singleTargetShieldEvidence?.protectionScopes?.includes('board') !== true &&
+            singleTargetShieldEvidence?.protectionMethods?.includes('indestructible') === true &&
+            !protectionTriggerOnlyProfile.some(role => role.role === 'protection')
+        ,
+        observed: {
+            singleTargetEvidence: singleTargetShieldEvidence,
+            triggerOnlyRoles: protectionTriggerOnlyProfile.map(role => role.role)
         }
     });
 
