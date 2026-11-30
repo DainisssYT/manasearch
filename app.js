@@ -10380,6 +10380,36 @@ function calculateStrategicRoleEvidenceSimilarity(sourceRole, candidateRole) {
     const repeatabilityKinds = evidence => (evidence?.repeatability || [])
         .map(item => item?.kind)
         .filter(value => value && value !== 'unknown');
+
+    // Repeatability is an important method distinction, but it should not erase a valid deck
+    // role when the role family explicitly includes both recurring and one-shot implementations.
+    // These compatibility values are deterministic and limited to the curated acceleration and
+    // token groups; recurring card advantage and sacrifice outlets keep their stricter comparison.
+    const repeatabilityCompatibility = (left, right, facet) => {
+        const base = diceSimilarity(left, right);
+        const sourceGroups = normalizedSet(repeatabilityGroups(sourceEvidence));
+        const candidateGroups = normalizedSet(repeatabilityGroups(candidateEvidence));
+        const sourceKinds = normalizedSet(repeatabilityKinds(sourceEvidence));
+        const candidateKinds = normalizedSet(repeatabilityKinds(candidateEvidence));
+        const sourceRecurring = sourceGroups.has('repeatable_engine');
+        const candidateRecurring = candidateGroups.has('repeatable_engine');
+        const sourceOneShot = sourceGroups.has('single_use') || sourceKinds.has('one_shot');
+        const candidateOneShot = candidateGroups.has('single_use') || candidateKinds.has('one_shot');
+
+        if (sourceRecurring && candidateRecurring) {
+            if (facet === 'groups') return Math.max(base, 0.90);
+            if (sharedGroup === 'acceleration') return Math.max(base, 0.60);
+            if (sharedGroup === 'tokens') return Math.max(base, 0.55);
+        }
+
+        const recurringVersusOneShot = (sourceRecurring && candidateOneShot) ||
+            (candidateRecurring && sourceOneShot);
+        if (recurringVersusOneShot) {
+            if (sharedGroup === 'acceleration') return Math.max(base, 0.55);
+            if (sharedGroup === 'tokens') return Math.max(base, 0.45);
+        }
+        return base;
+    };
     const timingSignatures = evidence => (evidence?.timing || [])
         .filter(item => item?.kind)
         .map(item => `${String(item.kind).trim().toLowerCase()}:${String(item.event || '').trim().toLowerCase()}`);
@@ -10414,8 +10444,8 @@ function calculateStrategicRoleEvidenceSimilarity(sourceRole, candidateRole) {
             roleActions(sourceEvidence, sourceRole?.role, sharedGroup),
             roleActions(candidateEvidence, candidateRole?.role, sharedGroup)
         ), 0.18],
-        [diceSimilarity(repeatabilityGroups(sourceEvidence), repeatabilityGroups(candidateEvidence)), 0.16],
-        [diceSimilarity(repeatabilityKinds(sourceEvidence), repeatabilityKinds(candidateEvidence)), 0.08],
+        [repeatabilityCompatibility(repeatabilityGroups(sourceEvidence), repeatabilityGroups(candidateEvidence), 'groups'), 0.16],
+        [repeatabilityCompatibility(repeatabilityKinds(sourceEvidence), repeatabilityKinds(candidateEvidence), 'kinds'), 0.08],
         [diceSimilarity(activationCostParts(sourceEvidence), activationCostParts(candidateEvidence)), 0.10],
         [numericSimilarity(printedManaValues(sourceEvidence), printedManaValues(candidateEvidence)), 0.08],
         [diceSimilarity(timingSignatures(sourceEvidence), timingSignatures(candidateEvidence)), 0.05],
@@ -17396,6 +17426,39 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}
         observed: {
             beastWhispererStrategicRole: Number.isFinite(beastRoleScore) ? round(beastRoleScore) : null,
             alhammarretsArchiveStrategicRole: Number.isFinite(archiveRoleScore) ? round(archiveRoleScore) : null
+        }
+    });
+
+    // Alternative methods can serve the same deck job even when one is repeatable and the
+    // other is a one-shot ramp/token spell. Keep the distinction measurable, but give these
+    // curated role alternatives a partial cadence match; hard negatives must remain at zero.
+    const getRolePairScore = id => Number(rolePairResults.find(pair => pair.id === id)?.strategicRoleScore ?? 0);
+    const wildGrowthRoleScore = Number(wildGrowthAnalogue?.scores?.strategicRole ?? 0);
+    const cultivateRolePairScore = getRolePairScore('mana-acceleration-llanowar-cultivate');
+    const spawningPitRaiseAlarmScore = getRolePairScore('token-production-spawning-pit-raise-alarm');
+    const parallelLivesRaiseAlarmScore = getRolePairScore('token-production-parallel-lives-raise-alarm');
+    const spawningPitParallelLivesScore = getRolePairScore('token-production-spawning-pit-parallel-lives');
+    const hardNegativeRoleScores = rolePairResults
+        .filter(pair => pair.label === 'not-same-role')
+        .map(pair => Number(pair.strategicRoleScore || 0));
+    measurementChecks.push({
+        id: 'alternative-method-role-matches-improve-without-inflating-hard-negatives',
+        pass: wildGrowthRoleScore >= 0.65 &&
+            cultivateRolePairScore >= 0.67 &&
+            spawningPitRaiseAlarmScore >= 0.70 &&
+            parallelLivesRaiseAlarmScore >= 0.69 &&
+            spawningPitParallelLivesScore > spawningPitRaiseAlarmScore &&
+            spawningPitRaiseAlarmScore < 0.85 &&
+            hardNegativeRoleScores.length >= 8 &&
+            hardNegativeRoleScores.every(score => score === 0),
+        observed: {
+            wildGrowthRoleScore: round(wildGrowthRoleScore),
+            cultivateRolePairScore: round(cultivateRolePairScore),
+            spawningPitRaiseAlarmScore: round(spawningPitRaiseAlarmScore),
+            parallelLivesRaiseAlarmScore: round(parallelLivesRaiseAlarmScore),
+            spawningPitParallelLivesScore: round(spawningPitParallelLivesScore),
+            hardNegativeCount: hardNegativeRoleScores.length,
+            hardNegativeMaximum: round(Math.max(0, ...hardNegativeRoleScores))
         }
     });
 
