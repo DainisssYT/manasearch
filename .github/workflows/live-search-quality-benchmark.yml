@@ -78,6 +78,13 @@ jobs:
           sha256sum baseline/tests/run-live-search-benchmark.cjs candidate/tests/run-live-search-benchmark.cjs
           sha256sum baseline/tests/run-live-search-stability.cjs candidate/tests/run-live-search-stability.cjs
 
+      - name: Apply the common stability summary wrapper
+        run: |
+          cp tooling/tests/run-live-search-stability.cjs baseline/tests/run-live-search-stability.cjs
+          cp tooling/tests/run-live-search-stability.cjs candidate/tests/run-live-search-stability.cjs
+          cmp baseline/tests/run-live-search-stability.cjs candidate/tests/run-live-search-stability.cjs
+          sha256sum baseline/tests/run-live-search-stability.cjs candidate/tests/run-live-search-stability.cjs
+
       - name: Install identical Playwright version in both checkouts
         run: |
           npm install --prefix baseline --no-save playwright@1.55.0
@@ -124,6 +131,19 @@ jobs:
             "${RUNNER_TEMP}/manasearch-stability/baseline/summary.json" \
             "${RUNNER_TEMP}/manasearch-stability/candidate/summary.json" \
             "${RUNNER_TEMP}/manasearch-stability/comparison"
+
+      - name: Print preserved summaries and full per-scenario comparison
+        if: always()
+        run: |
+          for report in \
+            "${RUNNER_TEMP}/manasearch-stability/baseline/summary.md" \
+            "${RUNNER_TEMP}/manasearch-stability/candidate/summary.md" \
+            "${RUNNER_TEMP}/manasearch-stability/comparison/comparison.md"; do
+            if [ -f "$report" ]; then
+              echo "===== $report ====="
+              cat "$report"
+            fi
+          done
 
       - name: Upload five-run stability summaries, raw runs, logs, and comparison
         if: always()
