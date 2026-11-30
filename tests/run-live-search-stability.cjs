@@ -115,6 +115,12 @@ function validateReport(report, exitCode) {
   if (run.blockedTests !== 0) reasons.push('blockedTests is not zero');
   if (run.erroredTests !== 0) reasons.push('erroredTests is not zero');
   if (run.runtimeCardApiUsed !== false) reasons.push('runtime card API was used or could not be ruled out');
+  if (report.repeatability && report.repeatability.repeatCount !== 1) {
+    reasons.push('existing benchmark runner did not execute exactly one pass in this isolated run');
+  }
+  if (report.repeatability && report.repeatability.sameAppBuild !== true) {
+    reasons.push('existing benchmark runner reported a build change during its pass');
+  }
 
   const tests = Array.isArray(report.tests) ? report.tests : [];
   if (tests.length !== run.totalTests) reasons.push('scenario result count does not equal totalTests');
@@ -142,7 +148,12 @@ function executeBenchmark(outputPath) {
     let spawnError = null;
     const child = spawn(process.execPath, [BENCHMARK_RUNNER], {
       cwd: ROOT,
-      env: { ...process.env, MANASEARCH_BENCHMARK_OUTPUT: outputPath },
+      env: {
+        ...process.env,
+        MANASEARCH_BENCHMARK_OUTPUT: outputPath,
+        // Force one measurement per browser context; the wrapper supplies the five independent runs.
+        MANASEARCH_BENCHMARK_REPEAT_COUNT: '1'
+      },
       stdio: ['ignore', 'pipe', 'pipe']
     });
 
@@ -178,7 +189,7 @@ function buildSummaryMarkdown(summary) {
     '- Build marker: ' + (summary.build.appBuild || 'unknown'),
     '- Build fingerprint (SHA-256): ' + summary.build.fingerprint,
     '- Completed runs: **' + summary.completedRuns.length + '/' + RUN_COUNT + '**',
-    '- Each attempt uses a fresh Node process, Chromium process, browser context, and page.',
+    '- Each attempt uses a fresh Node process, Chromium process, browser context, and page; the inner runner repeat count is set to one.',
     '- Statistics use complete runs only. Standard deviation is the population standard deviation.',
     '- Overall values are the arithmetic mean across the 12 scenario values within each run; statistics are then calculated across those per-run means.',
     '',
@@ -332,6 +343,8 @@ async function main() {
       signal: childResult.signal,
       spawnError: childResult.spawnError?.message || null,
       appBuild: report?.appBuild || build.appBuild,
+      innerRepeatCount: report?.repeatability?.repeatCount ?? null,
+      innerSameAppBuild: report?.repeatability?.sameAppBuild ?? null,
       fingerprint: afterFingerprint,
       rawReport: report ? prefix + '.json' : null,
       logFile: prefix + '.log',
