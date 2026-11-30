@@ -10370,7 +10370,9 @@ function calculateStrategicRoleEvidenceSimilarity(sourceRole, candidateRole) {
         .filter(cost => cost?.kind === 'activation')
         .flatMap(cost => Array.isArray(cost.parts) ? cost.parts : []);
     const printedManaValues = evidence => (evidence?.costs || [])
-        .filter(cost => cost?.kind === 'printed-mana-cost' && Number.isFinite(Number(cost.manaValue)))
+        .filter(cost => cost?.kind === 'printed-mana-cost' &&
+            cost.manaValue !== null && cost.manaValue !== undefined && cost.manaValue !== '' &&
+            Number.isFinite(Number(cost.manaValue)))
         .map(cost => Number(cost.manaValue));
     const repeatabilityGroups = evidence => (evidence?.repeatability || [])
         .map(item => item?.group)
@@ -10448,9 +10450,20 @@ function calculateStrategicRoleScore(sourceProfile, candidateProfile, sourceFing
                 // Keep the specialized fingerprint as a strong signal, while allowing structured
                 // evidence to recognize the same role when cards use different mechanics or the
                 // card's highest-ranked role is not the role currently being compared.
-                const roleSpecificMatch = evidenceScoringEnabled
+                let roleSpecificMatch = evidenceScoringEnabled
                     ? (0.30 * fingerprintMatch) + (0.70 * evidenceSimilarity)
                     : fingerprintMatch;
+                // Paying life is a defining part of some recurring card-advantage engines.
+                // Keep the method-evidence blend, but don't let broad role evidence erase an
+                // explicit life-payment match in the specialized role fingerprint.
+                if (evidenceScoringEnabled && sourceRole.role === 'card_advantage_engine' &&
+                    sourceFingerprint?.role === 'card_advantage_engine' &&
+                    candidateFingerprint?.role === 'card_advantage_engine' &&
+                    typeof sourceFingerprint.lifePaid === 'boolean' &&
+                    typeof candidateFingerprint.lifePaid === 'boolean' &&
+                    sourceFingerprint.lifePaid !== candidateFingerprint.lifePaid) {
+                    roleSpecificMatch *= 0.82;
+                }
                 match = 0.15 + (0.30 * strength) + (0.45 * roleSpecificMatch) + (0.10 * anchorOverlap);
             } else {
                 // A shared high-level role group is weaker than an exact role match. Require
