@@ -444,7 +444,7 @@ async function main() {
     runs,
     overall: Object.fromEntries(METRICS.map(metric => [metric, calculateStats(overallValues[metric])])),
     scenarios: Array.from(scenarioGroups.values())
-      .sort((a, b) => a.id.localeCompare(b.id))
+      .sort((a, b) => String(a.id).localeCompare(String(b.id)))
       .map(scenario => ({
         id: scenario.id,
         name: scenario.name,
