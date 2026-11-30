@@ -8,8 +8,9 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: live-search-quality-${{ github.ref }}
-  cancel-in-progress: true
+  # Give each manually pinned measurement run its own group so a later PR push cannot cancel it.
+  group: manasearch-stability-${{ github.run_id }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
