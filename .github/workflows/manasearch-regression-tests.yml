@@ -39,6 +39,7 @@ jobs:
           node tests/run-card-benchmark-data.cjs
           node tests/run-scoring-baseline-data.cjs
           node tests/validate-mechanical-ranking-benchmark.cjs
+          node tests/validate-card-selection-benchmark.cjs
 
       - name: Install Playwright
         run: npm install --no-save playwright@1.55.0
