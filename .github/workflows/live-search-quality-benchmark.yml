@@ -49,7 +49,7 @@ jobs:
       - name: Check out pinned baseline
         uses: actions/checkout@v6
         with:
-          ref: 47eb3bf5c93a2eb3a083bd95020f1c03990e0175
+          ref: 7d7d155d5d2afbee27f4d328ad216148f58483f1
           path: baseline
           fetch-depth: 1
       - name: Check out pinned Agent 1 candidate
