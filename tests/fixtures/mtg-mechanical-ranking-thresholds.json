@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "mode": "enforce",
+  "calibratedOn": "2026-11-30",
+  "calibratedFromCommit": "928de0e2ba5bbde09e364e9248d43a75dc5f9f69",
+  "calibrationRunUrl": "https://github.com/DainisssYT/manasearch/actions/runs/46455647181",
+  "methodology": "Calibrated from the first production-scoring run of 9 cases and 36 candidates. Per-family pairwise thresholds allow one positive-versus-hard-negative comparison to regress from the observed baseline. Strict-separation thresholds require at least one strictly separated case per family (one-half for two-case families, one-third for mana acceleration). This deliberately does not freeze exact ordering within the same label; exact-order agreement remains reported as a diagnostic because the initial set is small and within-label ordering is less robust than positive-versus-negative separation.",
+  "baseline": {
+    "scorerChecks": {
+      "passed": 79,
+      "total": 79
+    },
+    "cases": 9,
+    "candidates": 36,
+    "families": {
+      "removal": {
+        "strictCases": 1,
+        "cases": 2,
+        "pairwiseWins": 6,
+        "pairwiseComparisons": 8,
+        "pairwiseAccuracy": 0.75
+      },
+      "counterspells": {
+        "strictCases": 2,
+        "cases": 2,
+        "pairwiseWins": 8,
+        "pairwiseComparisons": 8,
+        "pairwiseAccuracy": 1
+      },
+      "reanimation": {
+        "strictCases": 1,
+        "cases": 2,
+        "pairwiseWins": 7,
+        "pairwiseComparisons": 8,
+        "pairwiseAccuracy": 0.875
+      },
+      "mana-acceleration": {
+        "strictCases": 2,
+        "cases": 3,
+        "pairwiseWins": 10,
+        "pairwiseComparisons": 12,
+        "pairwiseAccuracy": 0.8333
+      }
+    }
+  },
+  "byFamily": {
+    "removal": {
+      "minPairwiseAccuracy": 0.625,
+      "minStrictSeparationRate": 0.5
+    },
+    "counterspells": {
+      "minPairwiseAccuracy": 0.875,
+      "minStrictSeparationRate": 0.5
+    },
+    "reanimation": {
+      "minPairwiseAccuracy": 0.75,
+      "minStrictSeparationRate": 0.5
+    },
+    "mana-acceleration": {
+      "minPairwiseAccuracy": 0.75,
+      "minStrictSeparationRate": 0.3333
+    }
+  }
+}
