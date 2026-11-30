@@ -1,6 +1,6 @@
-/* ManaSearch build 20261130-1954 */
+/* ManaSearch build 20261130-2054 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261130-1954';
+const MANASEARCH_APP_BUILD = '20261130-2054';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -9573,7 +9573,8 @@ const STRATEGIC_ROLE_GROUPS = {
     mill_engine: 'disruption',
     life_gain_engine: 'life_resource',
     life_loss_engine: 'life_resource',
-    protection: 'protection'
+    protection: 'protection',
+    card_selection: 'selection'
 };
 
 const STRATEGIC_ROLE_MIN_SCORE = 0.62;
@@ -10144,6 +10145,147 @@ function getStrategicProtectionDescriptor(card) {
         targets: [...targets].sort()
     };
 }
+function getStrategicCardSelectionDescriptor(card) {
+    const text = getOracleResolutionTextForRoles(strategicRoleCardText(card)).replace(/[’]/g, "'");
+    const lower = text.toLowerCase();
+    const methods = new Set();
+    const scopes = new Set();
+    const operations = new Set();
+    const destinations = new Set();
+    const quantities = new Set();
+    const evidence = [];
+    const numberWords = {
+        one: 1, two: 2, three: 3, four: 4, five: 5,
+        six: 6, seven: 7, eight: 8, nine: 9, ten: 10
+    };
+    const quantityValue = value => {
+        const normalized = String(value || '').toLowerCase();
+        if (numberWords[normalized]) return numberWords[normalized];
+        if (/^\d+$/.test(normalized)) return Number(normalized);
+        return null;
+    };
+    const addQuantity = value => {
+        const amount = quantityValue(value);
+        if (Number.isFinite(amount) && amount > 0) quantities.add(amount);
+    };
+    const addEvidence = value => {
+        const snippet = String(value || '').replace(/\s+/g, ' ').trim().slice(0, 220);
+        if (snippet && !evidence.includes(snippet)) evidence.push(snippet);
+    };
+    const addLibrarySelection = (method, amount, snippet) => {
+        methods.add('library-filtering');
+        methods.add(method);
+        scopes.add('library-top');
+        operations.add('filter-top-cards');
+        addQuantity(amount);
+        addEvidence(snippet);
+    };
+
+    // Scry filters the top of the library by keeping or bottoming cards. Surveil makes a
+    // different decision: selected cards may go to the graveyard while the rest stay on top.
+    const keywordPattern = /\b(scry|surveil)\s+(one|two|three|four|five|six|seven|eight|nine|ten|x|\d+)\b/gi;
+    let match;
+    while ((match = keywordPattern.exec(text))) {
+        const method = match[1].toLowerCase();
+        const from = Math.max(0, match.index - 35);
+        const to = Math.min(text.length, match.index + match[0].length + 95);
+        addLibrarySelection(method, match[2], text.slice(from, to));
+        if (method === 'scry') {
+            operations.add('reorder-top-or-bottom');
+            destinations.add('library-top');
+            destinations.add('library-bottom');
+        } else {
+            operations.add('choose-top-cards-for-graveyard');
+            destinations.add('library-top');
+            destinations.add('graveyard');
+        }
+    }
+
+    // Looking at or revealing a bounded top-of-library group is selection only when the
+    // resolution actually lets the player choose, keep, arrange, bottom, or graveyard-place
+    // cards from that exposed group. A bare look/reveal is not enough.
+    const topWindowPattern = /\b(?:look at|reveal)\s+(?:the\s+)?top\s+(?:(one|two|three|four|five|six|seven|eight|nine|ten|x|\d+)\s+)?cards?\s+of\s+(?:your|a|the)\s+library\b/gi;
+    while ((match = topWindowPattern.exec(text))) {
+        const windowText = text.slice(match.index, Math.min(text.length, match.index + 420));
+        const hasChoiceOutcome =
+            /\b(?:choose|select|reveal|put|place|move)\b/i.test(windowText) &&
+            /\b(?:into your hand|to your hand|on(?:to)? the bottom|on(?:to)? the top|back in any order|into your graveyard|to your graveyard)\b/i.test(windowText);
+        if (!hasChoiceOutcome) continue;
+
+        addLibrarySelection('top-library-inspection', match[1] || 'one', windowText.slice(0, 220));
+        operations.add('inspect-top-cards');
+        if (/\b(?:into|to) your hand\b/i.test(windowText)) {
+            operations.add('choose-cards-for-hand');
+            destinations.add('hand');
+        }
+        if (/\bon(?:to)? the bottom\b/i.test(windowText)) {
+            operations.add('bottom-unselected-cards');
+            destinations.add('library-bottom');
+        }
+        if (/\b(?:back on top|on top of your library|back in any order)\b/i.test(windowText)) {
+            operations.add('reorder-top-cards');
+            destinations.add('library-top');
+        }
+        if (/\b(?:into|to) your graveyard\b/i.test(windowText)) {
+            operations.add('choose-cards-for-graveyard');
+            destinations.add('graveyard');
+        }
+        const typePattern = /\b(creature|artifact|enchantment|instant|sorcery|land|planeswalker|battle)\s+cards?\b/gi;
+        let typeMatch;
+        while ((typeMatch = typePattern.exec(windowText))) {
+            scopes.add(typeMatch[1].toLowerCase() + '-card');
+        }
+    }
+
+    // Looting and rummaging are hand-filtering operations, not extra card advantage:
+    // looting draws before discarding; rummaging discards before drawing.
+    const drawMatches = [...lower.matchAll(/\bdraw(?:s)?\s+(?:a|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+cards?\b/g)];
+    const discardMatches = [...lower.matchAll(/\bdiscard(?:s|ed)?\s+(?:a|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+cards?\b/g)];
+    let bestHandFilter = null;
+    for (const drawMatch of drawMatches) {
+        for (const discardMatch of discardMatches) {
+            const distance = Math.abs(drawMatch.index - discardMatch.index);
+            if (distance > 190) continue;
+            const start = Math.min(drawMatch.index, discardMatch.index);
+            const end = Math.max(
+                drawMatch.index + drawMatch[0].length,
+                discardMatch.index + discardMatch[0].length
+            );
+            const contextStart = Math.max(0, start - 100);
+            const context = lower.slice(contextStart, Math.min(lower.length, end + 45));
+            // Do not mistake a separate triggered reward for a loot/rummage action.
+            if (/\b(?:whenever|at the beginning of|at the end of)\b/i.test(context)) continue;
+            if (!bestHandFilter || distance < bestHandFilter.distance) {
+                bestHandFilter = { drawMatch, discardMatch, start, end, contextStart, context, distance };
+            }
+        }
+    }
+    if (bestHandFilter) {
+        const order = bestHandFilter.discardMatch.index < bestHandFilter.drawMatch.index
+            ? 'rummage' : 'loot';
+        methods.add('hand-filtering');
+        methods.add(order);
+        scopes.add('hand');
+        operations.add('filter-hand');
+        operations.add(order === 'rummage' ? 'discard-then-draw' : 'draw-then-discard');
+        destinations.add('hand');
+        destinations.add('graveyard');
+        const start = Math.max(0, bestHandFilter.start - 45);
+        const end = Math.min(text.length, bestHandFilter.end + 65);
+        addEvidence(text.slice(start, end));
+        addQuantity(bestHandFilter.drawMatch[0].match(/\b(a|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b/i)?.[1]);
+        addQuantity(bestHandFilter.discardMatch[0].match(/\b(a|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b/i)?.[1]);
+    }
+
+    return {
+        methods: [...methods].sort(),
+        scopes: [...scopes].sort(),
+        operations: [...operations].sort(),
+        destinations: [...destinations].sort(),
+        quantities: [...quantities].sort((a, b) => a - b),
+        evidence: evidence.slice(0, 6)
+    };
+}
 function buildStrategicRoleEvidence(card, parsedEffects, role, anchors = []) {
     const effects = (Array.isArray(parsedEffects) ? parsedEffects : [])
         .filter(effect => effect && !effect.isCostEffect && !effect.canonical?.params?.isCostEffect);
@@ -10157,6 +10299,9 @@ function buildStrategicRoleEvidence(card, parsedEffects, role, anchors = []) {
             (explicitTapManaAbility && /\badd\b/i.test(raw));
         if (role === 'tutor') return isStrategicCardTutorEffect(effect, card);
         if (role === 'protection') return /\b(?:hexproof|shroud|indestructible|ward|protection from|prevent|phase out|regenerate|can't be the target|cannot be the target|can't be destroyed|cannot be destroyed|can't be countered|cannot be countered)\b/i.test(raw);
+        // Selection is synthesized from Oracle-level filtering evidence below. Do not borrow
+        // card_draw, mill, or recursion parser atoms as evidence for this separate role.
+        if (role === 'card_selection') return false;
         if (role === 'land_ramp' || role === 'catch_up_ramp') return ['ramp_tutor', 'tutor'].includes(fn) || /\b(?:put|return)\b[^.]{0,100}\bland\b[^.]{0,100}\b(?:onto|to) the battlefield\b/i.test(raw);
         if (role === 'card_advantage_engine') return isDirectCardDrawOutcome(effect) || fn === 'card_draw' || /\b(?:draw|put|return)\b[^.;]{0,100}\b(?:card|cards|it|them)\b[^.;]{0,80}\b(?:into|to) your hand\b/i.test(raw);
         if (['token_engine', 'token_production', 'token_multiplier'].includes(role)) return ['token_creation', 'token_multiplier'].includes(fn) || /\bcreate\b[^.;]{0,100}\btoken(?:s)?\b/i.test(raw);
@@ -10164,15 +10309,17 @@ function buildStrategicRoleEvidence(card, parsedEffects, role, anchors = []) {
         return true;
     };
     const roleEffects = effects.filter(matchesRole);
-    const evidenceEffects = (role === 'tutor' || role === 'protection') ? roleEffects : (roleEffects.length ? roleEffects : effects);
+    const evidenceEffects = (role === 'tutor' || role === 'protection' || role === 'card_selection') ? roleEffects : (roleEffects.length ? roleEffects : effects);
     const tutorDescriptor = role === 'tutor' ? getStrategicTutorSearchDescriptor(card) : { searchScopes: [], searchDestinations: [] };
     const protectionDescriptor = role === 'protection' ? getStrategicProtectionDescriptor(card) : { methods: [], scopes: [], targets: [] };
+    const selectionDescriptor = role === 'card_selection' ? getStrategicCardSelectionDescriptor(card) : { methods: [], scopes: [], operations: [], destinations: [], quantities: [], evidence: [] };
     const uniqueStrings = values => [...new Set(values.map(value => String(value || '').trim()).filter(Boolean))];
     const actions = uniqueStrings(evidenceEffects.flatMap(effect => [
         getFunction(effect), effect?.canonical?.params?.action, effect?.action
     ]));
     if (role === 'tutor' && roleEffects.length && !actions.includes('library_card_selection')) actions.push('library_card_selection');
     if (role === 'protection' && protectionDescriptor.methods.length && !actions.includes('protection_effect')) actions.push('protection_effect');
+    if (role === 'card_selection' && selectionDescriptor.methods.length && !actions.includes('card_selection_filtering')) actions.push('card_selection_filtering');
     if (role === 'fast_mana' && explicitTapManaAbility && !actions.includes('mana_ability')) {
         actions.push('mana_ability');
     }
@@ -10187,7 +10334,8 @@ function buildStrategicRoleEvidence(card, parsedEffects, role, anchors = []) {
         token_multiplier: ['tokens'],
         sacrifice_outlet: ['creatures'],
         tutor: ['cards'],
-        protection: ['permanents']
+        protection: ['permanents'],
+        card_selection: ['cards']
     };
     (baseResources[role] || []).forEach(value => resources.add(value));
     protectionDescriptor.targets.forEach(value => resources.add(value));
@@ -10293,6 +10441,7 @@ function buildStrategicRoleEvidence(card, parsedEffects, role, anchors = []) {
     if (repeatability.length) confidenceEvidence.push('repeatability');
     if (costs.length) confidenceEvidence.push('costs');
     if (uniqueStrings(restrictions).length) confidenceEvidence.push('restrictions');
+    if (selectionDescriptor.methods.length) confidenceEvidence.push('selection');
     const parseConfidence = repeatability.length
         ? repeatability.reduce((sum, item) => sum + (Number(item.confidence) || 0.55), 0) / repeatability.length
         : 0.55;
@@ -10311,9 +10460,15 @@ function buildStrategicRoleEvidence(card, parsedEffects, role, anchors = []) {
         protectionMethods: protectionDescriptor.methods,
         protectionScopes: protectionDescriptor.scopes,
         protectionTargets: protectionDescriptor.targets,
+        selectionMethods: selectionDescriptor.methods,
+        selectionScopes: selectionDescriptor.scopes,
+        selectionOperations: selectionDescriptor.operations,
+        selectionDestinations: selectionDescriptor.destinations,
+        selectionQuantities: selectionDescriptor.quantities,
+        selectionEvidence: selectionDescriptor.evidence,
         confidence,
         confidenceEvidence,
-        effectCount: evidenceEffects.length
+        effectCount: role === 'card_selection' ? selectionDescriptor.evidence.length : evidenceEffects.length
     };
 }
 
@@ -10500,6 +10655,17 @@ function inferStrategicRoleProfileUncached(card, parsedEffects = [], intentText 
             protectionDescriptor.methods[0]
         ]);
     }
+    const cardSelectionDescriptor = getStrategicCardSelectionDescriptor(card);
+    if (cardSelectionDescriptor.methods.length && cardSelectionDescriptor.scopes.length) {
+        const specificMethod = cardSelectionDescriptor.methods.find(method =>
+            method !== 'library-filtering' && method !== 'hand-filtering'
+        ) || cardSelectionDescriptor.methods[0];
+        strategicRoleAdd(roles, 'card_selection', 0.74, [
+            'card selection and filtering',
+            'selection method: ' + specificMethod,
+            'selection scope: ' + cardSelectionDescriptor.scopes[0]
+        ]);
+    }
     const repeatableDiscard = hasRepeatableEffectForFunctions(parsedEffects, ['discard']);
     const repeatableMill = hasRepeatableEffectForFunctions(parsedEffects, ['mill']);
     const repeatableLifeGain = hasRepeatableEffectForFunctions(parsedEffects, ['gain_life']);
@@ -10568,7 +10734,7 @@ function inferStrategicRoleProfile(card, parsedEffects = [], intentText = '') {
 // negative pairs. Other role families retain the prior formula until they have equivalent
 // benchmark coverage, preventing a new generic role lift from displacing exact mechanic matches.
 const STRUCTURED_ROLE_SCORING_GROUPS = new Set([
-    'acceleration', 'card_advantage', 'tokens', 'sacrifice_outlet', 'tutor', 'protection'
+    'acceleration', 'card_advantage', 'tokens', 'sacrifice_outlet', 'tutor', 'protection', 'selection'
 ]);
 
 // Compare the evidence supporting a shared deck role without borrowing the mechanical score.
@@ -10606,6 +10772,7 @@ function calculateStrategicRoleEvidenceSimilarity(sourceRole, candidateRole) {
         if (group === 'card_advantage') return ['card_acquisition'];
         if (group === 'tutor') return ['library_card_selection'];
         if (group === 'protection') return ['protection_effect'];
+        if (group === 'selection') return ['card_selection_filtering'];
         if (group === 'sacrifice_outlet') {
             const hasRepeatableSacrificeCost = (evidence?.costs || []).some(cost =>
                 cost?.kind === 'activation' && Array.isArray(cost.parts) && cost.parts.includes('sacrifice')
@@ -10737,6 +10904,19 @@ function calculateStrategicRoleEvidenceSimilarity(sourceRole, candidateRole) {
             [diceSimilarity(restrictions(sourceEvidence), restrictions(candidateEvidence)), 0.01]
         ];
         return Math.max(0, Math.min(1, protectionFacets.reduce((sum, [score, weight]) => sum + score * weight, 0)));
+    }
+    if (sharedGroup === 'selection') {
+        // Compare filtering methods and the zones/operations involved, not draw, mill,
+        // tutor, or recursion parser functions.
+        const selectionFacets = [
+            [diceSimilarity(roleActions(sourceEvidence, sourceRole?.role, sharedGroup), roleActions(candidateEvidence, candidateRole?.role, sharedGroup)), 0.13],
+            [diceSimilarity(sourceEvidence.selectionMethods, candidateEvidence.selectionMethods), 0.25],
+            [diceSimilarity(sourceEvidence.selectionScopes, candidateEvidence.selectionScopes), 0.20],
+            [diceSimilarity(sourceEvidence.selectionOperations, candidateEvidence.selectionOperations), 0.25],
+            [diceSimilarity(sourceEvidence.selectionDestinations, candidateEvidence.selectionDestinations), 0.12],
+            [numericSimilarity(sourceEvidence.selectionQuantities, candidateEvidence.selectionQuantities), 0.05]
+        ];
+        return Math.max(0, Math.min(1, selectionFacets.reduce((sum, [score, weight]) => sum + score * weight, 0)));
     }
     const facets = [
         [diceSimilarity(resources(sourceEvidence), resources(candidateEvidence)), 0.30],
@@ -10903,7 +11083,7 @@ const STRATEGIC_INTENT_ROLES = new Set([
     // A highlighted clause narrows *which part* is being compared; it should not erase a strong
     // archetype signal such as low-cost counter-magic, burn, reanimation, sweepers or modal utility.
     'counterspell', 'burn', 'graveyard_recursion', 'board_wipe', 'combat_finisher',
-    'anthem', 'bounce', 'tutor', 'life_gain_engine', 'life_loss_engine'
+    'anthem', 'bounce', 'tutor', 'card_selection', 'life_gain_engine', 'life_loss_engine'
 ]);
 
 function inferRankingIntent(sourceCard, parsedSourceEffects = [], targetText = '', sourceRoleProfile = [], highlights = []) {
@@ -17401,7 +17581,7 @@ try { window.runManaSearchRealCardBenchmarkSuite = runManaSearchRealCardBenchmar
 // Balanced, labeled baseline for the production scoring components. It records per-channel ranks
 // and scores while pinning strategic-role separation thresholds against curated positive and
 // negative pairs. Mechanical and functional scoring remain independently measured.
-function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}) {
+function runManaSearchScoringBaselineSuite({ benchmark = null, cardSelectionBenchmark = null, log = true } = {})
     const cards = Array.isArray(benchmark?.cards) ? benchmark.cards : [];
     const scenarios = Array.isArray(benchmark?.scenarios) ? benchmark.scenarios : [];
     const byId = new Map(cards.map(card => [String(card.id || ''), card]));
@@ -17646,6 +17826,77 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}
     }
 
     const measurementChecks = [];
+    // Deterministic role-profile checks for library filtering and hand filtering. These checks
+    // keep the selection signal separate from raw draw, mill, and graveyard recovery.
+    const buildSelectionUnitProfile = card => {
+        const effects = annotateEffectRepeatability(card, parseMTGEffect(card.oracle_text || ''), card.oracle_text || '');
+        const roleProfile = inferStrategicRoleProfile(card, effects, '');
+        const selectionRole = roleProfile.find(role => role.role === 'card_selection') || null;
+        const fingerprint = buildStrategicRoleFingerprint(card, effects, roleProfile);
+        return { card, effects, roleProfile, selectionRole, fingerprint };
+    };
+    const selectionUnitCards = {
+        scry: buildSelectionUnitProfile({ id: 'selection-unit-scry', name: 'Selection Unit Scry', type_line: 'Instant', oracle_text: 'Scry 2, then draw a card.' }),
+        surveil: buildSelectionUnitProfile({ id: 'selection-unit-surveil', name: 'Selection Unit Surveil', type_line: 'Instant', oracle_text: 'Surveil 1, then draw a card.' }),
+        loot: buildSelectionUnitProfile({ id: 'selection-unit-loot', name: 'Selection Unit Loot', type_line: 'Sorcery', oracle_text: 'Draw two cards, then discard two cards.' }),
+        rummage: buildSelectionUnitProfile({ id: 'selection-unit-rummage', name: 'Selection Unit Rummage', type_line: 'Instant', oracle_text: 'As an additional cost to cast this spell, discard a card. Draw two cards.' }),
+        top: buildSelectionUnitProfile({ id: 'selection-unit-top', name: 'Selection Unit Top', type_line: 'Sorcery', oracle_text: 'Look at the top three cards of your library, then put them back in any order.' }),
+        draw: buildSelectionUnitProfile({ id: 'selection-unit-draw', name: 'Selection Unit Draw', type_line: 'Sorcery', oracle_text: 'Draw three cards.' }),
+        mill: buildSelectionUnitProfile({ id: 'selection-unit-mill', name: 'Selection Unit Mill', type_line: 'Sorcery', oracle_text: 'Target player mills five cards.' }),
+        recursion: buildSelectionUnitProfile({ id: 'selection-unit-recursion', name: 'Selection Unit Recursion', type_line: 'Sorcery', oracle_text: 'Return target card from your graveyard to your hand.' }),
+        discard: buildSelectionUnitProfile({ id: 'selection-unit-discard', name: 'Selection Unit Discard', type_line: 'Sorcery', oracle_text: 'Discard a card.' })
+    };
+    const selectionDescriptorChecks = {
+        scry: Boolean(selectionUnitCards.scry.selectionRole?.evidence?.selectionMethods?.includes('scry') &&
+            selectionUnitCards.scry.selectionRole?.evidence?.selectionScopes?.includes('library-top') &&
+            selectionUnitCards.scry.selectionRole?.evidence?.selectionOperations?.includes('filter-top-cards')),
+        surveil: Boolean(selectionUnitCards.surveil.selectionRole?.evidence?.selectionMethods?.includes('surveil') &&
+            selectionUnitCards.surveil.selectionRole?.evidence?.selectionDestinations?.includes('graveyard') &&
+            !selectionUnitCards.surveil.roleProfile.some(role => role.role === 'mill_engine')),
+        rummageAndLoot: Boolean(selectionUnitCards.rummage.selectionRole?.evidence?.selectionMethods?.includes('rummage') &&
+            selectionUnitCards.loot.selectionRole?.evidence?.selectionMethods?.includes('loot') &&
+            selectionUnitCards.rummage.selectionRole?.evidence?.selectionOperations?.includes('discard-then-draw') &&
+            selectionUnitCards.loot.selectionRole?.evidence?.selectionOperations?.includes('draw-then-discard')),
+        topLibrary: Boolean(selectionUnitCards.top.selectionRole?.evidence?.selectionMethods?.includes('top-library-inspection') &&
+            selectionUnitCards.top.selectionRole?.evidence?.selectionOperations?.includes('reorder-top-cards')),
+        negativeIsolation: ['draw', 'mill', 'recursion', 'discard'].every(key => !selectionUnitCards[key].selectionRole)
+    };
+    const lootToRummageScore = calculateStrategicRoleScore(
+        selectionUnitCards.loot.selectionRole ? [selectionUnitCards.loot.selectionRole] : [],
+        selectionUnitCards.rummage.selectionRole ? [selectionUnitCards.rummage.selectionRole] : [],
+        selectionUnitCards.loot.fingerprint?.role === 'card_selection' ? selectionUnitCards.loot.fingerprint : null,
+        selectionUnitCards.rummage.fingerprint?.role === 'card_selection' ? selectionUnitCards.rummage.fingerprint : null
+    );
+    const handFilterHardNegativeScores = ['draw', 'mill', 'recursion'].map(key =>
+        calculateStrategicRoleScore(
+            selectionUnitCards.loot.selectionRole ? [selectionUnitCards.loot.selectionRole] : [],
+            selectionUnitCards[key].selectionRole ? [selectionUnitCards[key].selectionRole] : []
+        )
+    );
+    const selectionRoleEvidenceDoesNotBorrowNeighboringActions = [
+        selectionUnitCards.scry, selectionUnitCards.surveil, selectionUnitCards.rummage,
+        selectionUnitCards.loot, selectionUnitCards.top
+    ].every(item => {
+        const evidence = item.selectionRole?.evidence;
+        return evidence?.actions?.includes('card_selection_filtering') &&
+            evidence?.selectionEvidence?.length > 0 &&
+            !evidence.actions.some(action => ['card_draw', 'mill', 'reanimate', 'recursion'].includes(action));
+    });
+    measurementChecks.push({
+        id: 'selection-evidence-distinguishes-scry-surveil-rummage-loot-and-top-library-filtering',
+        pass: Object.values(selectionDescriptorChecks).every(Boolean) &&
+            selectionRoleEvidenceDoesNotBorrowNeighboringActions &&
+            lootToRummageScore > Math.max(0, ...handFilterHardNegativeScores),
+        observed: {
+            descriptorChecks: selectionDescriptorChecks,
+            selectionEvidence: Object.fromEntries(['scry', 'surveil', 'rummage', 'loot', 'top'].map(key => [
+                key, selectionUnitCards[key].selectionRole?.evidence || null
+            ])),
+            lootToRummageScore: round(lootToRummageScore),
+            rawDrawMillAndRecursionScores: handFilterHardNegativeScores.map(round)
+        }
+    });
+
     const statScenario = caseResults.find(test => test.id === 'mana-dork');
     const statDecoy = statScenario?.candidates.find(candidate => candidate.cardId === 'soul-warden');
     measurementChecks.push({
@@ -18021,6 +18272,160 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}
         failures: incorrectlyRankedZeroEvidence
     });
 
+    // Score the independent card-selection fixture with the production role profile.
+    // The development and held-out splits stay separate, and every case requires strict positive
+    // versus hard-negative separation. The stored evidence makes each selection match explainable.
+    const cardSelectionEvaluation = (() => {
+        if (!cardSelectionBenchmark || !Array.isArray(cardSelectionBenchmark.cards) ||
+            !Array.isArray(cardSelectionBenchmark.cases)) return null;
+        const selectionCardsById = new Map(cardSelectionBenchmark.cards.map(card => [String(card.id || ''), card]));
+        const profileCache = new Map();
+        const getSelectionProfile = cardId => {
+            const key = String(cardId || '');
+            if (profileCache.has(key)) return profileCache.get(key);
+            const sourceCard = selectionCardsById.get(key);
+            if (!sourceCard) throw new Error('Card-selection fixture is missing card ' + key);
+            const card = {
+                ...sourceCard,
+                type_line: sourceCard.type_line || sourceCard.typeLine || '',
+                oracle_text: sourceCard.oracle_text || sourceCard.oracleText || ''
+            };
+            const effects = annotateEffectRepeatability(card, parseMTGEffect(card.oracle_text || ''), card.oracle_text || '');
+            const roleProfile = inferStrategicRoleProfile(card, effects, '');
+            const selectionRoles = roleProfile.filter(role => role.role === 'card_selection');
+            const fingerprint = buildStrategicRoleFingerprint(card, effects, roleProfile);
+            const result = {
+                card,
+                roleProfile: selectionRoles,
+                fingerprint: fingerprint?.role === 'card_selection' ? fingerprint : null
+            };
+            profileCache.set(key, result);
+            return result;
+        };
+        const selectionFailures = [];
+        const caseResults = [];
+        for (const item of cardSelectionBenchmark.cases) {
+            try {
+                const source = getSelectionProfile(item.sourceCardId);
+                const candidates = (item.candidates || []).map(candidate => {
+                    const profile = getSelectionProfile(candidate.cardId);
+                    const score = calculateStrategicRoleScore(
+                        source.roleProfile, profile.roleProfile, source.fingerprint, profile.fingerprint
+                    );
+                    return {
+                        cardId: candidate.cardId,
+                        card: profile.card.name,
+                        label: candidate.label,
+                        negativeKind: candidate.negativeKind || null,
+                        expectedRank: candidate.expectedRank ?? null,
+                        rationale: candidate.rationale || '',
+                        score: round(score),
+                        roles: profile.roleProfile.map(role => ({
+                            role: role.role, group: role.group, score: round(role.score),
+                            anchors: role.anchors || [], evidence: role.evidence || null
+                        }))
+                    };
+                });
+                const positive = candidates.filter(candidate => candidate.label === 'card-selection');
+                const negative = candidates.filter(candidate => candidate.label === 'hard-negative');
+                const comparisons = positive.flatMap(positiveCandidate => negative.map(negativeCandidate => {
+                    const positiveScore = Number(positiveCandidate.score || 0);
+                    const negativeScore = Number(negativeCandidate.score || 0);
+                    return {
+                        positiveCardId: positiveCandidate.cardId,
+                        negativeCardId: negativeCandidate.cardId,
+                        positiveScore: positiveCandidate.score,
+                        negativeScore: negativeCandidate.score,
+                        outcome: positiveScore > negativeScore ? 1 : positiveScore === negativeScore ? 0.5 : 0
+                    };
+                }));
+                const minimumPositive = positive.length ? Math.min(...positive.map(candidate => Number(candidate.score || 0))) : null;
+                const maximumNegative = negative.length ? Math.max(...negative.map(candidate => Number(candidate.score || 0))) : null;
+                const ranked = candidates.slice().sort((a, b) => Number(b.score || 0) - Number(a.score || 0));
+                const pairwiseAccuracy = comparisons.length
+                    ? round(comparisons.reduce((sum, comparison) => sum + comparison.outcome, 0) / comparisons.length)
+                    : null;
+                const strictSeparation = positive.length === 3 && negative.length === 3 &&
+                    Number.isFinite(minimumPositive) && Number.isFinite(maximumNegative) &&
+                    minimumPositive > maximumNegative;
+                caseResults.push({
+                    id: item.id,
+                    split: item.split,
+                    sourceCardId: item.sourceCardId,
+                    sourceCard: source.card.name,
+                    selectionMethod: item.selectionMethod || null,
+                    rationale: item.rationale || '',
+                    positiveCount: positive.length,
+                    hardNegativeCount: negative.length,
+                    positiveMeanScore: positive.length ? round(positive.reduce((sum, candidate) => sum + Number(candidate.score || 0), 0) / positive.length) : null,
+                    hardNegativeMeanScore: negative.length ? round(negative.reduce((sum, candidate) => sum + Number(candidate.score || 0), 0) / negative.length) : null,
+                    minimumPositiveScore: minimumPositive === null ? null : round(minimumPositive),
+                    maximumHardNegativeScore: maximumNegative === null ? null : round(maximumNegative),
+                    pairwiseAccuracy,
+                    strictSeparation,
+                    positiveCandidatesRankAboveAllNegatives: strictSeparation &&
+                        ranked.slice(0, 3).every(candidate => candidate.label === 'card-selection'),
+                    candidates,
+                    pairwiseComparisons: comparisons
+                });
+            } catch (error) {
+                selectionFailures.push({ id: item?.id || 'unknown-selection-case', error: error?.message || String(error) });
+            }
+        }
+        const splitSummary = {};
+        for (const split of ['development', 'held-out']) {
+            const rows = caseResults.filter(item => item.split === split);
+            const comparisons = rows.flatMap(item => item.pairwiseComparisons || []);
+            splitSummary[split] = {
+                caseCount: rows.length,
+                candidatePairCount: rows.reduce((sum, item) => sum + item.positiveCount + item.hardNegativeCount, 0),
+                positiveCount: rows.reduce((sum, item) => sum + item.positiveCount, 0),
+                hardNegativeCount: rows.reduce((sum, item) => sum + item.hardNegativeCount, 0),
+                pairwiseAccuracy: comparisons.length
+                    ? round(comparisons.reduce((sum, comparison) => sum + comparison.outcome, 0) / comparisons.length)
+                    : null,
+                strictSeparationCaseCount: rows.filter(item => item.strictSeparation).length
+            };
+        }
+        const pass = caseResults.length === cardSelectionBenchmark.cases.length &&
+            selectionFailures.length === 0 &&
+            caseResults.length === 4 &&
+            caseResults.every(item => item.strictSeparation && item.positiveCandidatesRankAboveAllNegatives) &&
+            splitSummary.development.caseCount === 2 &&
+            splitSummary['held-out'].caseCount === 2 &&
+            splitSummary.development.positiveCount === 6 &&
+            splitSummary.development.hardNegativeCount === 6 &&
+            splitSummary['held-out'].positiveCount === 6 &&
+            splitSummary['held-out'].hardNegativeCount === 6;
+        return {
+            schema: 'manasearch-card-selection-evaluation-v1',
+            pass,
+            caseCount: caseResults.length,
+            candidatePairCount: caseResults.reduce((sum, item) => sum + item.positiveCount + item.hardNegativeCount, 0),
+            splitSummary,
+            caseResults,
+            failures: selectionFailures
+        };
+    })();
+    if (cardSelectionBenchmark) {
+        measurementChecks.push({
+            id: 'card-selection-positive-matches-strictly-beat-raw-draw-mill-and-graveyard-recursion',
+            pass: cardSelectionEvaluation?.pass === true,
+            observed: cardSelectionEvaluation ? {
+                pass: cardSelectionEvaluation.pass,
+                splitSummary: cardSelectionEvaluation.splitSummary,
+                cases: cardSelectionEvaluation.caseResults.map(item => ({
+                    id: item.id, split: item.split,
+                    minimumPositiveScore: item.minimumPositiveScore,
+                    maximumHardNegativeScore: item.maximumHardNegativeScore,
+                    pairwiseAccuracy: item.pairwiseAccuracy,
+                    strictSeparation: item.strictSeparation
+                })),
+                failures: cardSelectionEvaluation.failures
+            } : { error: 'Card-selection benchmark input was not provided.' }
+        });
+    }
+
     const expectedCandidates = scenarios.length * labels.length;
     const measuredCandidates = caseResults.reduce((sum, test) => sum + test.candidates.length, 0);
     const expectedRolePairs = Array.isArray(benchmark.rolePairs) ? benchmark.rolePairs.length : 0;
@@ -18029,6 +18434,7 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}
         measuredCandidates === expectedCandidates &&
         labels.every(label => labelCounts[label] > 0) &&
         measurementChecks.every(check => check.pass) &&
+        (!cardSelectionBenchmark || cardSelectionEvaluation?.pass === true) &&
         caseResults.every(test => test.candidates.length === labels.length &&
             labels.every(label => test.candidates.filter(row => row.label === label).length === 1));
     const report = {
@@ -18045,6 +18451,7 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}
         summaryByLabel,
         rolePairSummary,
         rolePairResults,
+        cardSelectionBenchmark: cardSelectionEvaluation,
         cardProfiles,
         scenarioResults: caseResults,
         failures
@@ -18055,6 +18462,7 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}
         console.log('By label:', report.summaryByLabel);
         console.log('By intent:', report.intentSummary);
         console.log('Strategic-role pair results:', report.rolePairSummary);
+        if (report.cardSelectionBenchmark) console.log('Card-selection split results:', report.cardSelectionBenchmark.splitSummary);
         console.groupEnd();
     }
     return report;

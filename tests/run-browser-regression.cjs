@@ -12,6 +12,7 @@ const { chromium } = require('playwright');
 const root = path.resolve(__dirname, '..');
 const mechanicalBenchmarkFixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'mtg-mechanical-benchmark.json'), 'utf8'));
 const scoringBaselineFixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'mtg-scoring-baseline.json'), 'utf8'));
+const cardSelectionBenchmarkFixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'mtg-card-selection-benchmark.json'), 'utf8'));
 const scoringBaselineInput = {
   ...scoringBaselineFixture,
   cards: [...mechanicalBenchmarkFixture.cards, ...(scoringBaselineFixture.additionalCards || [])]
@@ -772,9 +773,13 @@ async function main() {
         return { available: !!snapshot && typeof snapshot === 'object', serializable: JSON.stringify(snapshot).length > 0, hasPipelineFields: ['request', 'funnel', 'streams', 'streamFailures', 'candidates', 'filterRejections'].every(key => Object.prototype.hasOwnProperty.call(snapshot, key)), liveIntentAvailable: typeof window.ManaSearchDebug.getLiveIntent === 'function', functionalStreamFailureLabelsNormalize: window.ManaSearchDebug.normalizeRetrievalStreamDisplayLabel('Search F #3 (Functional Match)') === 'Functional Match' && window.ManaSearchDebug.normalizeRetrievalStreamDisplayLabel('Exact Phrase') === 'Exact Phrase' };
       })()
     }));
-    const scoringBaseline = await page.evaluate(fixture => {
-      return window.runManaSearchScoringBaselineSuite({ benchmark: fixture, log: false });
-    }, scoringBaselineInput);
+    const scoringBaseline = await page.evaluate(input => {
+      return window.runManaSearchScoringBaselineSuite({
+        benchmark: input.baseline,
+        cardSelectionBenchmark: input.cardSelection,
+        log: false
+      });
+    }, { baseline: scoringBaselineInput, cardSelection: cardSelectionBenchmarkFixture });
     if (!scoringBaseline?.pass) {
       console.error('Balanced scoring baseline failed to execute:', JSON.stringify(scoringBaseline?.failures || []));
     }
@@ -1045,6 +1050,7 @@ async function main() {
       summary: scoringBaseline.summaryByLabel,
       rolePairSummary: scoringBaseline.rolePairSummary,
       rolePairResults: scoringBaseline.rolePairResults,
+      cardSelectionBenchmark: scoringBaseline.cardSelectionBenchmark,
       intentSummary: scoringBaseline.intentSummary,
       measurementChecks: scoringBaseline.measurementChecks,
       labelCounts: scoringBaseline.labelCounts,

@@ -95,7 +95,7 @@ The browser regression verifies the structured role-evidence shape, representati
 
 ### Card-selection benchmark
 
-The standalone `tests/fixtures/mtg-card-selection-benchmark.json` contains 4 cases / 28 cards / 24 source-candidate pairs. Its development and held-out splits each contain 12 pairs, balanced at 6 card-selection positives and 6 hard negatives. Each case includes one raw-draw, one mill, and one graveyard-recursion negative. All card records are disjoint between splits.
+The standalone `tests/fixtures/mtg-card-selection-benchmark.json` contains 4 cases / 28 cards / 24 source-candidate pairs. Its development and held-out splits each contain 12 pairs, balanced at 6 card-selection positives and 6 hard negatives. Each case includes one raw-draw, one mill, and one graveyard-recursion negative. All card records are disjoint between splits. The browser regression passes this fixture directly into the production strategic-role scorer and reports development and held-out scores separately.
 
 Run its dependency-free validator:
 
@@ -103,7 +103,7 @@ Run its dependency-free validator:
 node tests/validate-card-selection-benchmark.cjs
 ```
 
-The validator checks label definitions, the two splits, balanced positives/negatives, all three hard-negative kinds, per-case expected ordering, rationales, card references, and held-out disjointness. Its output is designed to feed a separate scorer adapter: flatten each case into its six `sourceCardId` / `candidate.cardId` pairs, call Agent 1's scorer, and report development and held-out pairwise separation independently. See [Card-selection benchmark documentation](../docs/card-selection-benchmark.md) for the labels, cases, scoring contract, and holdout policy. This fixture and validator do not alter production scoring.
+The validator checks label definitions, the two splits, balanced positives/negatives, all three hard-negative kinds, per-case expected ordering, rationales, card references, and held-out disjointness. The production scorer now assigns a separate `card_selection` profile for scry, surveil, top-library filtering/reordering, and hand loot/rummaging. The browser report includes per-candidate method/scope/operation/destination evidence and requires every positive to score above every hard negative within its case, with development and held-out metrics reported independently. See [Card-selection benchmark documentation](../docs/card-selection-benchmark.md) for the labels, cases, scoring contract, and holdout policy.
 
 ## 4. Run the benchmarks from the deployed browser console
 
