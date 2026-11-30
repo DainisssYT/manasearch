@@ -8442,7 +8442,10 @@ function parseGameStateConditionProfile(value) {
     add('devotion', /\bdevotion to\b|\bfor each mana symbol of .* among permanents you control/, { dimension:'mana_symbols_among_controlled_permanents', measure:'colored_mana_symbols', scope:'you_control', qualifier:'color_specific' });
     add('party', /\bparty\b|\bcleric\b[\s\S]{0,50}\brogue\b[\s\S]{0,50}\bwarrior\b/, { dimension:'distinct_party_roles', measure:'distinct_creature_roles', threshold:4, scope:'you_control' });
     add('domain', /\bnumber of basic land types\b|\bdomain\b/, { dimension:'basic_land_types_among_controlled_lands', measure:'distinct_land_types', scope:'you_control' });
-    add('undergrowth', /\bcreature cards? in your graveyard\b/, { dimension:'graveyard_card_count', measure:'creature_cards', zone:'graveyard', scope:'you' });
+    // A card merely choosing creature cards in a graveyard (e.g. Victimize) is not an
+    // Undergrowth count condition. Require count/quantity language so target-zone wording does
+    // not create a high-importance named-mechanic node beside the actual reanimation effect.
+    add('undergrowth', /\b(?:number|count)\s+of\s+(?:the\s+)?creature cards?\s+in your graveyard\b|\bfor each creature card in your graveyard\b|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+or more creature cards? in your graveyard\b/, { dimension:'graveyard_card_count', measure:'creature_cards', zone:'graveyard', scope:'you' });
     add('fathomless_descent', /\bpermanent cards? in your graveyard\b/, { dimension:'graveyard_card_count', measure:'permanent_cards', zone:'graveyard', scope:'you' });
     add('vivid', /\bcharge counters? on this permanent\b|\bvivid\b/, { dimension:'counter_count', measure:'charge_counters', scope:'this_permanent' });
     add('coven', /\bthree or more creatures? with different powers\b|\bcoven\b/, { dimension:'controlled_creatures_different_powers', measure:'creatures', threshold:3, scope:'you_control', qualifier:'different_powers' });
@@ -8736,13 +8739,18 @@ function parseMTGEffect(oracleText, cardContext = null) {
     // cost, then returns "the chosen cards". The final clause does not repeat "from your graveyard",
     // so clause-local parsing otherwise mistakes reanimation for generic battlefield entry.
     const choseCreatureCardsFromGraveyard =
-        /\\bchoose\\s+(?:(?:up to|exactly)\\s+)?(?:(?:one|two|three|four|five|six|seven|eight|nine|ten|\\d+)\\s+)?target creature cards?\\s+in\\s+(?:your|their|that player's|a player's|the player's)?\\s*graveyard\\b/i.test(wholeOracleText);
+        /\bchoose\s+(?:(?:up to|exactly)\s+)?(?:(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+)?target creature cards?\s+in\s+(?:your|their|that player's|a player's|the player's)?\s*graveyard\b/i.test(wholeOracleText);
     if (choseCreatureCardsFromGraveyard) {
         for (const effect of results) {
-            if (!effect || !['return', 'put'].includes(effect.action) || effect.to !== 'battlefield' || effect.from) continue;
+            if (!effect || !['return', 'put'].includes(effect.action)) continue;
             const raw = String(effect.raw || effect.parentRuleText || '');
-            if (!/\\b(?:return|put)\\s+(?:the\\s+)?chosen\\s+(?:creature\\s+)?cards?\\b/i.test(raw)) continue;
+            const returnsChosenCardsToBattlefield =
+                /\b(?:return|put)\s+(?:the\s+)?chosen\s+(?:creature\s+)?cards?\b[\s\S]{0,100}\b(?:to|onto)\s+(?:the\s+)?battlefield\b/i.test(raw);
+            if (!returnsChosenCardsToBattlefield) continue;
+            // The chosen objects were explicitly selected from the graveyard. Preserve that
+            // source-zone identity even though the resolving clause only says "the chosen cards".
             effect.from = 'graveyard';
+            effect.to = 'battlefield';
             effect.object = 'creature';
             effect.inferredFromZone = 'graveyard';
             effect.inferredObject = 'creature';
@@ -8750,20 +8758,24 @@ function parseMTGEffect(oracleText, cardContext = null) {
         }
 
         // A sacrifice followed by "If you do, return the chosen cards..." is a prerequisite
-        // cost for that reanimation, not a second primary sacrifice effect. Keep it as a node,
-        // but lower its importance and mark its dependency role as a cost.
-        const primaryEffects = results.filter(effect => effect && !effect.isSecondaryAtom && !effect.isCostEffect);
-        for (let index = 1; index < primaryEffects.length; index++) {
-            const outcome = primaryEffects[index];
-            const cost = primaryEffects[index - 1];
-            const outcomeText = String(outcome.raw || outcome.parentRuleText || '');
-            if (cost.action !== 'sacrifice' || !['return', 'put'].includes(outcome.action) ||
-                outcome.to !== 'battlefield' ||
-                !/\\b(?:return|put)\\s+(?:the\\s+)?chosen\\s+(?:creature\\s+)?cards?\\b/i.test(outcomeText) ||
-                !/\\bif you do\\b/i.test(outcomeText)) continue;
-            cost.isCostEffect = true;
-            cost.dependencyProfile = { ...(cost.dependencyProfile || {}), role: 'cost', isCostBeforeEffect: true };
-            cost.payCost = cost.payCost || 'sacrifice';
+        // cost for that reanimation, not a second primary sacrifice effect. Use the complete
+        // Oracle sequence rather than relying on adjacency after secondary atoms are extracted.
+        const hasSacrificeBeforeChosenReanimation =
+            /\bsacrifice\s+(?:(?:a|an|another|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+)?creatures?\b[\s\S]{0,180}\bif you do\b[\s\S]{0,180}\b(?:return|put)\s+(?:the\s+)?chosen\s+(?:creature\s+)?cards?\b[\s\S]{0,120}\b(?:to|onto)\s+(?:the\s+)?battlefield\b/i.test(wholeOracleText);
+        if (hasSacrificeBeforeChosenReanimation) {
+            const sacrificeCost = results.find(effect =>
+                effect?.action === 'sacrifice' &&
+                /\bsacrifice\s+(?:(?:a|an|another|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+)?creatures?\b/i.test(String(effect.raw || effect.parentRuleText || ''))
+            );
+            if (sacrificeCost) {
+                sacrificeCost.isCostEffect = true;
+                sacrificeCost.dependencyProfile = {
+                    ...(sacrificeCost.dependencyProfile || {}),
+                    role: 'cost',
+                    isCostBeforeEffect: true
+                };
+                sacrificeCost.payCost = sacrificeCost.payCost || 'sacrifice';
+            }
         }
     }
 

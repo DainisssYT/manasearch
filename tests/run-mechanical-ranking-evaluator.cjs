@@ -138,6 +138,22 @@ async function main() {
       'production scorer did not return one score for every source/candidate pair');
 
     const pairById = new Map(productionReport.pairChecks.map(pair => [pair.id, pair]));
+
+    // Parser regression for Victimize: selected graveyard cards must remain a battlefield
+    // reanimation even when the resolving clause says only "the chosen cards". Its preceding
+    // sacrifice is a cost, and that selection phrase is not an Undergrowth count condition.
+    const victimizeDiagnostic = pairById.get('reanimation-restricted-creature::victimize')?.diagnostics;
+    const victimizeEffects = victimizeDiagnostic?.candidateEffects || [];
+    const victimizeReturn = victimizeEffects.find(effect => effect.raw.toLowerCase().includes('return the chosen cards'));
+    const victimizeSacrifice = victimizeEffects.find(effect => effect.action === 'sacrifice');
+    assert.ok(victimizeReturn?.canonicalFunction === 'reanimate' &&
+      victimizeReturn.from === 'graveyard' && victimizeReturn.to === 'battlefield',
+      'Victimize chosen-card outcome must parse as graveyard-to-battlefield reanimation');
+    assert.ok(victimizeSacrifice?.isCostEffect === true,
+      'Victimize preceding sacrifice must be classified as an activation/additional cost');
+    assert.ok(!victimizeEffects.some(effect => effect.canonicalFunction === 'mechanic_game_state_condition_profile'),
+      'Victimize graveyard target selection must not be mislabeled as an Undergrowth/game-state count mechanic');
+
     const caseResults = benchmark.cases.map(item => {
       const candidates = item.candidates.map(candidate => {
         const pair = pairById.get(item.id + '::' + candidate.cardId);
