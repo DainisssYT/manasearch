@@ -10397,9 +10397,12 @@ function calculateStrategicRoleEvidenceSimilarity(sourceRole, candidateRole) {
         const candidateOneShot = candidateGroups.has('single_use') || candidateKinds.has('one_shot');
 
         if (sourceRecurring && candidateRecurring) {
-            if (facet === 'groups') return Math.max(base, 0.90);
-            if (sharedGroup === 'acceleration') return Math.max(base, 0.60);
-            if (sharedGroup === 'tokens') return Math.max(base, 0.55);
+            if (sharedGroup === 'acceleration') {
+                return Math.max(base, facet === 'groups' ? 0.90 : 0.60);
+            }
+            if (sharedGroup === 'tokens') {
+                return Math.max(base, facet === 'groups' ? 0.90 : 0.55);
+            }
         }
 
         const recurringVersusOneShot = (sourceRecurring && candidateOneShot) ||
