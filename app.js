@@ -10369,31 +10369,55 @@ function calculateStrategicRoleEvidenceSimilarity(sourceRole, candidateRole) {
     const activationCostParts = evidence => (evidence?.costs || [])
         .filter(cost => cost?.kind === 'activation')
         .flatMap(cost => Array.isArray(cost.parts) ? cost.parts : []);
+    const printedManaValues = evidence => (evidence?.costs || [])
+        .filter(cost => cost?.kind === 'printed-mana-cost' && Number.isFinite(Number(cost.manaValue)))
+        .map(cost => Number(cost.manaValue));
     const repeatabilityGroups = evidence => (evidence?.repeatability || [])
         .map(item => item?.group)
         .filter(value => value && value !== 'unknown');
-    const timingKinds = evidence => (evidence?.timing || [])
+    const repeatabilityKinds = evidence => (evidence?.repeatability || [])
         .map(item => item?.kind)
-        .filter(Boolean);
+        .filter(value => value && value !== 'unknown');
+    const timingSignatures = evidence => (evidence?.timing || [])
+        .filter(item => item?.kind)
+        .map(item => `${String(item.kind).trim().toLowerCase()}:${String(item.event || '').trim().toLowerCase()}`);
     const restrictions = evidence => (evidence?.restrictions || [])
         .map(value => String(value || '').trim().toLowerCase())
         .filter(Boolean);
+    const numericSimilarity = (left, right) => {
+        const a = Array.isArray(left) ? left.filter(Number.isFinite) : [];
+        const b = Array.isArray(right) ? right.filter(Number.isFinite) : [];
+        if (!a.length && !b.length) return 0.5;
+        if (!a.length || !b.length) return 0;
+        const directed = (values, other) => values.reduce((sum, value) => {
+            const best = Math.max(...other.map(candidate =>
+                Math.max(0, 1 - Math.abs(value - candidate) / Math.max(Math.abs(value), Math.abs(candidate), 1))
+            ));
+            return sum + best;
+        }, 0) / values.length;
+        return (directed(a, b) + directed(b, a)) / 2;
+    };
 
     // Zone movement is deliberately omitted from the broad resource facet: graveyard/hand/
     // library destinations are useful mechanic detail, but should not erase a shared deck role.
     const resources = evidence => (evidence?.resources || [])
         .filter(value => !String(value || '').startsWith('zone:'));
 
+    // Actions remain normalized to their deck-job family so different methods can still match
+    // strategically. The added kind/cost/timing facets distinguish how that job is performed:
+    // an event-triggered draw engine is not identical to a static replacement that doubles draws.
     const facets = [
         [diceSimilarity(resources(sourceEvidence), resources(candidateEvidence)), 0.30],
         [diceSimilarity(
             roleActions(sourceEvidence, sourceRole?.role, sharedGroup),
             roleActions(candidateEvidence, candidateRole?.role, sharedGroup)
-        ), 0.15],
-        [diceSimilarity(repeatabilityGroups(sourceEvidence), repeatabilityGroups(candidateEvidence)), 0.20],
-        [diceSimilarity(activationCostParts(sourceEvidence), activationCostParts(candidateEvidence)), 0.15],
-        [diceSimilarity(timingKinds(sourceEvidence), timingKinds(candidateEvidence)), 0.10],
-        [diceSimilarity(restrictions(sourceEvidence), restrictions(candidateEvidence)), 0.10]
+        ), 0.18],
+        [diceSimilarity(repeatabilityGroups(sourceEvidence), repeatabilityGroups(candidateEvidence)), 0.16],
+        [diceSimilarity(repeatabilityKinds(sourceEvidence), repeatabilityKinds(candidateEvidence)), 0.08],
+        [diceSimilarity(activationCostParts(sourceEvidence), activationCostParts(candidateEvidence)), 0.10],
+        [numericSimilarity(printedManaValues(sourceEvidence), printedManaValues(candidateEvidence)), 0.08],
+        [diceSimilarity(timingSignatures(sourceEvidence), timingSignatures(candidateEvidence)), 0.05],
+        [diceSimilarity(restrictions(sourceEvidence), restrictions(candidateEvidence)), 0.05]
     ];
     return Math.max(0, Math.min(1, facets.reduce((sum, [score, weight]) => sum + score * weight, 0)));
 }
@@ -10424,7 +10448,9 @@ function calculateStrategicRoleScore(sourceProfile, candidateProfile, sourceFing
                 // Keep the specialized fingerprint as a strong signal, while allowing structured
                 // evidence to recognize the same role when cards use different mechanics or the
                 // card's highest-ranked role is not the role currently being compared.
-                const roleSpecificMatch = Math.max(fingerprintMatch, evidenceSimilarity);
+                const roleSpecificMatch = evidenceScoringEnabled
+                    ? (0.30 * fingerprintMatch) + (0.70 * evidenceSimilarity)
+                    : fingerprintMatch;
                 match = 0.15 + (0.30 * strength) + (0.45 * roleSpecificMatch) + (0.10 * anchorOverlap);
             } else {
                 // A shared high-level role group is weaker than an exact role match. Require
@@ -17336,6 +17362,28 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}
         id: 'labeled-role-matches-clear-minimum-score-and-outscore-negative-controls-in-every-family',
         pass: rolePairLabelSeparation.length === 4 && rolePairLabelSeparation.every(check => check.pass),
         observed: rolePairLabelSeparation
+    });
+
+    // Rhystic Study and Beast Whisperer both acquire cards from spell-cast triggers. Alhammarret's
+    // Archive shares the broad card-advantage job but changes draw replacement/magnitude instead;
+    // it must remain a useful role alternative without tying the closer trigger-engine match.
+    const cardAdvantageScenario = caseResults.find(test => test.id === 'card-advantage-engine');
+    const beastWhispererMatch = cardAdvantageScenario?.candidates.find(candidate =>
+        candidate.card?.toLowerCase() === 'beast whisperer'
+    );
+    const alhammarretsArchiveMatch = cardAdvantageScenario?.candidates.find(candidate =>
+        candidate.card?.toLowerCase() === "alhammarret's archive"
+    );
+    const beastRoleScore = Number(beastWhispererMatch?.scores?.strategicRole);
+    const archiveRoleScore = Number(alhammarretsArchiveMatch?.scores?.strategicRole);
+    measurementChecks.push({
+        id: 'same-mechanic-card-draw-trigger-outranks-static-card-draw-replacement-role-alternative',
+        pass: Number.isFinite(beastRoleScore) && Number.isFinite(archiveRoleScore) &&
+            beastRoleScore > archiveRoleScore + 0.01 && archiveRoleScore >= 0.75,
+        observed: {
+            beastWhispererStrategicRole: Number.isFinite(beastRoleScore) ? round(beastRoleScore) : null,
+            alhammarretsArchiveStrategicRole: Number.isFinite(archiveRoleScore) ? round(archiveRoleScore) : null
+        }
     });
 
     // Prevent evidence-aware tuning for one measured family from leaking into other role families.
