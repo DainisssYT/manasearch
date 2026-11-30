@@ -31,6 +31,56 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Run 12-scenario production retrieval and ranking benchmark
         run: node tests/run-live-search-benchmark.cjs
+  stability-comparison:
+    # Temporary measurement job: compare the pinned baseline and Agent 1 candidate
+    # inside one identical GitHub-hosted Ubuntu/Node/Playwright/Chromium environment.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out pinned baseline
+        uses: actions/checkout@v6
+        with:
+          ref: 47eb3bf5c93a2eb3a083bd95020f1c03990e0175
+          path: baseline
+          fetch-depth: 1
+      - name: Check out pinned Agent 1 candidate
+        uses: actions/checkout@v6
+        with:
+          ref: 530b07a491c1cb037f886acd211a8b92b88bcc11
+          path: candidate
+          fetch-depth: 1
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Install identical Playwright version in both checkouts
+        run: |
+          npm install --prefix baseline --no-save playwright@1.55.0
+          npm install --prefix candidate --no-save playwright@1.55.0
+      - name: Install Chromium
+        working-directory: candidate
+        run: npx playwright install --with-deps chromium
+      - name: Use the same stability runner for both commits
+        run: cp candidate/tests/run-live-search-stability.cjs baseline/tests/run-live-search-stability.cjs
+      - name: Run five isolated baseline measurements
+        working-directory: baseline
+        env:
+          MANASEARCH_STABILITY_OUTPUT_DIR: ${{ runner.temp }}/manasearch-stability/baseline
+        run: node tests/run-live-search-stability.cjs
+      - name: Run five isolated candidate measurements
+        working-directory: candidate
+        env:
+          MANASEARCH_STABILITY_OUTPUT_DIR: ${{ runner.temp }}/manasearch-stability/candidate
+        run: node tests/run-live-search-stability.cjs
+      - name: Upload baseline and candidate raw runs and summaries
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: manasearch-stability-comparison-${{ github.run_id }}
+          path: ${{ runner.temp }}/manasearch-stability/
+          if-no-files-found: warn
+          retention-days: 30
+
       - name: Upload live-search quality report
         if: always()
         uses: actions/upload-artifact@v6
