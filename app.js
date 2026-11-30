@@ -8731,6 +8731,54 @@ function parseMTGEffect(oracleText, cardContext = null) {
         }
     }
 
+    // Resolve "return the chosen cards" references across intervening cost clauses.
+    // Victimize-style wording first chooses creature cards in a graveyard, then pays a sacrifice
+    // cost, then returns "the chosen cards". The final clause does not repeat "from your graveyard",
+    // so clause-local parsing otherwise mistakes reanimation for generic battlefield entry.
+    const choseCreatureCardsFromGraveyard =
+        /\\bchoose\\s+(?:(?:up to|exactly)\\s+)?(?:(?:one|two|three|four|five|six|seven|eight|nine|ten|\\d+)\\s+)?target creature cards?\\s+in\\s+(?:your|their|that player's|a player's|the player's)?\\s*graveyard\\b/i.test(wholeOracleText);
+    if (choseCreatureCardsFromGraveyard) {
+        for (const effect of results) {
+            if (!effect || !['return', 'put'].includes(effect.action) || effect.to !== 'battlefield' || effect.from) continue;
+            const raw = String(effect.raw || effect.parentRuleText || '');
+            if (!/\\b(?:return|put)\\s+(?:the\\s+)?chosen\\s+(?:creature\\s+)?cards?\\b/i.test(raw)) continue;
+            effect.from = 'graveyard';
+            effect.object = 'creature';
+            effect.inferredFromZone = 'graveyard';
+            effect.inferredObject = 'creature';
+            effect.zoneInferenceSource = 'chosen-creature-cards-from-graveyard';
+        }
+
+        // A sacrifice followed by "If you do, return the chosen cards..." is a prerequisite
+        // cost for that reanimation, not a second primary sacrifice effect. Keep it as a node,
+        // but lower its importance and mark its dependency role as a cost.
+        const primaryEffects = results.filter(effect => effect && !effect.isSecondaryAtom && !effect.isCostEffect);
+        for (let index = 1; index < primaryEffects.length; index++) {
+            const outcome = primaryEffects[index];
+            const cost = primaryEffects[index - 1];
+            const outcomeText = String(outcome.raw || outcome.parentRuleText || '');
+            if (cost.action !== 'sacrifice' || !['return', 'put'].includes(outcome.action) ||
+                outcome.to !== 'battlefield' ||
+                !/\\b(?:return|put)\\s+(?:the\\s+)?chosen\\s+(?:creature\\s+)?cards?\\b/i.test(outcomeText) ||
+                !/\\bif you do\\b/i.test(outcomeText)) continue;
+            cost.isCostEffect = true;
+            cost.dependencyProfile = { ...(cost.dependencyProfile || {}), role: 'cost', isCostBeforeEffect: true };
+            cost.payCost = cost.payCost || 'sacrifice';
+        }
+    }
+
+    // Explicit spell additional costs also remain costs when Oracle text places them in a
+    // separate sentence rather than before a colon (for example Blood for Bones).
+    for (const effect of results) {
+        if (!effect || effect.action !== 'sacrifice' || effect.isCostEffect) continue;
+        const costText = String(effect.raw || effect.parentRuleText || '');
+        if (/\\bas an additional cost\\b/i.test(costText)) {
+            effect.isCostEffect = true;
+            effect.dependencyProfile = { ...(effect.dependencyProfile || {}), role: 'cost' };
+            effect.payCost = effect.payCost || 'sacrifice';
+        }
+    }
+
     // Add dedicated structured signatures for the mechanic families that a flat keyword anchor
     // cannot explain adequately. Existing parsed atoms remain untouched and continue to describe
     // costs, zone movement, quantities, target scopes, triggers, and outcomes.
@@ -15288,6 +15336,45 @@ function classifyTokenProductionIntent(text) {
     return 'none';
 }
 
+function getManaActivationCostMethods(parsedEffects = []) {
+    return (Array.isArray(parsedEffects) ? parsedEffects : [])
+        .filter(effect => effect && !effect.isCostEffect &&
+            (effect.canonical?.function === 'mana_ability' || effect.function === 'mana_ability' || effect.action === 'add_mana'))
+        .map(effect => {
+            const parts = new Set((effect.activationCost?.parts || []).map(normalizeMechanicToken));
+            return {
+                tap: parts.has('tap'),
+                sacrifice: parts.has('sacrifice'),
+                parts: [...parts]
+            };
+        })
+        .filter(profile => profile.parts.length > 0);
+}
+
+function inferTapVersusSacrificeManaCostContrast(parsedA = [], parsedB = []) {
+    const methodsA = getManaActivationCostMethods(parsedA);
+    const methodsB = getManaActivationCostMethods(parsedB);
+    if (!methodsA.length || !methodsB.length) return null;
+
+    let incompatiblePair = false;
+    for (const left of methodsA) {
+        for (const right of methodsB) {
+            // Cards with multiple mana abilities can still be equivalent when at least one
+            // activation pair uses the same sacrifice-vs-reusable method.
+            if (left.sacrifice === right.sacrifice) return null;
+            if (left.tap || right.tap) incompatiblePair = true;
+        }
+    }
+    return incompatiblePair ? {
+        kind: 'tap-vs-sacrifice-mana-activation',
+        signatures: [
+            methodsA.map(method => method.parts.join('+')).join('|'),
+            methodsB.map(method => method.parts.join('+')).join('|')
+        ],
+        reason: 'one mana ability taps a reusable permanent while the other requires a sacrifice cost'
+    } : null;
+}
+
 function inferExplicitMechanicalContrast(parsedA = [], parsedB = []) {
     const textA = getMechanicalContrastText(parsedA);
     const textB = getMechanicalContrastText(parsedB);
@@ -15313,6 +15400,8 @@ function inferExplicitMechanicalContrast(parsedA = [], parsedB = []) {
             reason: 'exile-and-return sequence differs from permanent exile'
         };
     }
+    const manaActivationContrast = inferTapVersusSacrificeManaCostContrast(parsedA, parsedB);
+    if (manaActivationContrast) return manaActivationContrast;
     const tokenA = classifyTokenProductionIntent(textA);
     const tokenB = classifyTokenProductionIntent(textB);
     if ((tokenA === 'token_multiplier' && tokenB === 'token_creation') ||
@@ -15346,6 +15435,13 @@ function inferExplicitMechanicalContrast(parsedA = [], parsedB = []) {
                 kind: 'reanimation-vs-graveyard-recursion',
                 signatures: [a, b],
                 reason: 'graveyard card returns to different destination zones'
+            };
+        }
+        if ((a === 'destroy' && b === 'exile') || (a === 'exile' && b === 'destroy')) {
+            return {
+                kind: 'destroy-vs-exile-removal',
+                signatures: [a, b],
+                reason: 'destroying a permanent and exiling it are different removal actions'
             };
         }
         if (OPPOSITE_MECHANICS.has(key)) return { kind: 'opposite', signatures: [a, b], reason: 'opposite primary actions' };
@@ -15616,6 +15712,8 @@ function calculateMechanicalSimilarityDetailed(parsedA, parsedB, profileA = null
     else if (explicitContrast.kind === 'blink-vs-exile-removal') score = Math.min(score, 0.52);
     else if (explicitContrast.kind === 'token-multiplier-vs-token-creation') score = Math.min(score, 0.58);
     else if (explicitContrast.kind === 'reanimation-vs-graveyard-recursion') score = Math.min(score * 0.85, 0.72);
+    else if (explicitContrast.kind === 'destroy-vs-exile-removal') score = Math.min(score, 0.48);
+    else if (explicitContrast.kind === 'tap-vs-sacrifice-mana-activation') score = Math.min(score, 0.68);
 
     return {
         score,
