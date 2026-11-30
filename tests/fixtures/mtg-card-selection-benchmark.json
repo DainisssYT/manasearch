@@ -296,6 +296,14 @@
           "expectedRank": 6,
           "rationale": "Returns a card that is already in the graveyard to hand; it does not inspect or select from the library."
         }
+      ],
+      "expectedOrder": [
+        "anticipate",
+        "telling-time",
+        "dig-through-time",
+        "concentrate",
+        "tome-scour",
+        "regrowth"
       ]
     },
     {
@@ -348,6 +356,14 @@
           "expectedRank": 6,
           "rationale": "Its enters ability retrieves a card from the graveyard to hand; it does not select or filter cards from the library."
         }
+      ],
+      "expectedOrder": [
+        "sleight-of-hand",
+        "preordain",
+        "serum-visions",
+        "divination",
+        "mind-sculpt",
+        "eternal-witness"
       ]
     },
     {
@@ -400,6 +416,14 @@
           "expectedRank": 6,
           "rationale": "Returns a card already in the graveyard to hand; it does not inspect or choose among cards in the library."
         }
+      ],
+      "expectedOrder": [
+        "commune-with-nature",
+        "once-upon-a-time",
+        "gather-the-pack",
+        "harmonize",
+        "glimpse-the-unthinkable",
+        "bala-ged-recovery"
       ]
     },
     {
@@ -452,6 +476,14 @@
           "expectedRank": 6,
           "rationale": "Returns a low-mana-value permanent from the graveyard to the battlefield; this is recursion from a known zone, not library selection."
         }
+      ],
+      "expectedOrder": [
+        "omen-of-the-sea",
+        "augur-of-bolas",
+        "otherworldly-gaze",
+        "inspiration",
+        "maddening-cacophony",
+        "sevinne-reclamation"
       ]
     }
   ]
