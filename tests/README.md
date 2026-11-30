@@ -59,6 +59,17 @@ node tests/run-card-benchmark-data.cjs
 The browser runner loads the JSON fixture and passes it to `runManaSearchRealCardBenchmarkSuite`, which uses production parsing, repeatability annotation, profile construction, and scoring. It also executes the 12-case `runLocalBenchmarkInApp()` end-to-end retrieval/ranking benchmark with bundled local assets, then verifies that the developer inspector captures request-scoped progress, stream/preview events, run outcomes, and a real run-to-run comparison. Fixture card pages are provenance links only; the tests are deterministic/offline and do not fetch card data during runs. When modifying a card Oracle-text fixture, recheck its linked reference page and retain the card source URL.
 
 
+### Independent mechanical-ranking benchmark
+
+The separate `tests/fixtures/mtg-mechanical-ranking-benchmark.json` is a 12-case / 58-card mechanical-equivalence set with 48 candidate pairs (24 same-mechanic positives and 24 hard negatives). It keeps the original nine development cases and adds three **held-out** cases on removal, reanimation, and mana acceleration. All 15 held-out card records are disjoint from the development set. The production evaluator reports development and held-out results separately; the original threshold calibration remains unchanged.
+
+See [Mechanical-ranking benchmark documentation](../docs/mechanical-ranking-benchmark.md) for the case rationales, split policy, validation rules, and production evaluation commands. Run the dependency-free validator with:
+
+```sh
+node tests/validate-mechanical-ranking-benchmark.cjs
+```
+
+
 ### Balanced scoring and strategic-role baselines
 
 The fixture `tests/fixtures/mtg-scoring-baseline.json` contains two complementary, manually labeled sets:
