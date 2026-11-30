@@ -836,5 +836,41 @@
       "id": "held-out",
       "meaning": "New strategic-role pairs for library tutoring and protection, using card records not present in the development scenarios or role pairs. Evaluate separately; do not use these examples to rewrite development labels or thresholds."
     }
+  ],
+  "rolePairLabels": [
+    {
+      "id": "same-role",
+      "meaning": "Positive alternative: the candidate serves the same deck job as the source, even if its rules implementation, target scope, or timing differs."
+    },
+    {
+      "id": "not-same-role",
+      "meaning": "Hard negative: the candidate may share surface wording or be broadly defensive/useful, but it does not perform the queried deck job."
+    }
+  ],
+  "strategicRoles": [
+    {
+      "id": "mana-acceleration",
+      "meaning": "Increase available mana or improve mana access."
+    },
+    {
+      "id": "repeatable-card-advantage",
+      "meaning": "Provide recurring access to additional cards or replace cards over multiple events/turns."
+    },
+    {
+      "id": "token-production",
+      "meaning": "Create or multiply tokens to build a token board."
+    },
+    {
+      "id": "sacrifice-outlet",
+      "meaning": "Provide a repeatable permanent-based way to sacrifice creatures or other permanents for an effect."
+    },
+    {
+      "id": "library-tutoring",
+      "meaning": "Search the library for a selected card, including restricted tutors and effects that place the found card on top."
+    },
+    {
+      "id": "protection",
+      "meaning": "Preserve permanents you control through targeted interaction or board-clearing effects, rather than only preventing combat damage or removing opposing threats."
+    }
   ]
 }
