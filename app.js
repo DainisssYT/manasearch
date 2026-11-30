@@ -17042,6 +17042,32 @@ function runManaSearchRealCardBenchmarkSuite({ benchmark = null, log = true } = 
                 rawScore: Number.isFinite(Number(detail?.rawScore)) ? Number(Number(detail.rawScore).toFixed(4)) : null,
                 repeatabilityMismatch: Number(detail?.repeatabilityMismatch) || 0,
                 contrast: detail?.explicitContrast || null,
+                diagnostics: test.debug === true ? {
+                    sourceEffects: parsedA.effects.map(effect => ({
+                        raw: effect?.raw || '',
+                        action: effect?.action || null,
+                        canonicalFunction: effect?.canonical?.function || null,
+                        from: effect?.from || effect?.canonical?.params?.from || null,
+                        to: effect?.to || effect?.canonical?.params?.to || null,
+                        object: effect?.object || effect?.canonical?.params?.object || null,
+                        isCostEffect: Boolean(effect?.isCostEffect || effect?.canonical?.params?.isCostEffect),
+                        isSecondaryAtom: Boolean(effect?.isSecondaryAtom),
+                        importance: Number.isFinite(Number(effect?.importance)) ? Number(Number(effect.importance).toFixed(4)) : null,
+                        activationCost: effect?.activationCost || null
+                    })),
+                    candidateEffects: parsedB.effects.map(effect => ({
+                        raw: effect?.raw || '',
+                        action: effect?.action || null,
+                        canonicalFunction: effect?.canonical?.function || null,
+                        from: effect?.from || effect?.canonical?.params?.from || null,
+                        to: effect?.to || effect?.canonical?.params?.to || null,
+                        object: effect?.object || effect?.canonical?.params?.object || null,
+                        isCostEffect: Boolean(effect?.isCostEffect || effect?.canonical?.params?.isCostEffect),
+                        isSecondaryAtom: Boolean(effect?.isSecondaryAtom),
+                        importance: Number.isFinite(Number(effect?.importance)) ? Number(Number(effect.importance).toFixed(4)) : null,
+                        activationCost: effect?.activationCost || null
+                    }))
+                } : null,
                 expectation,
                 failures,
                 pass: failures.length === 0

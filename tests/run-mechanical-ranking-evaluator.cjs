@@ -82,7 +82,9 @@ async function main() {
     category: item.family,
     a: item.sourceCardId,
     b: candidate.cardId,
-    purpose: candidate.rationale
+    purpose: candidate.rationale,
+    debug: item.id === 'reanimation-restricted-creature' &&
+      ['victimize', 'regrowth'].includes(candidate.cardId)
   })));
   const expectedPairCount = benchmark.cases.reduce((sum, item) => sum + item.candidates.length, 0);
 
@@ -148,6 +150,7 @@ async function main() {
           score: Number.isFinite(score) ? score : null,
           scorerPass: pair?.pass === true,
           scorerError: pair?.error || (pair?.failures?.length ? pair.failures.join(', ') : null),
+          diagnostics: pair?.diagnostics || null,
           rationale: candidate.rationale
         };
       });
