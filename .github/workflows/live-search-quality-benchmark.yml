@@ -7,9 +7,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Keep a pinned stability comparison alive even if another PR update arrives.
 concurrency:
-  group: live-search-quality-${{ github.ref }}
-  cancel-in-progress: true
+  group: manasearch-stability-${{ github.run_id }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -40,3 +41,95 @@ jobs:
           path: search-quality-benchmark.json
           if-no-files-found: warn
           retention-days: 30
+
+  stability-comparison:
+    # Pinned baseline is Agent 1 candidate's parent; candidate SHA is the isolated Agent 1 change.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out comparison tooling from this PR
+        uses: actions/checkout@v6
+        with:
+          path: tooling
+
+      - name: Check out pinned current baseline
+        uses: actions/checkout@v6
+        with:
+          ref: 7d7d155d5d2afbee27f4d328ad216148f58483f1
+          path: baseline
+          fetch-depth: 1
+
+      - name: Check out pinned Agent 1 candidate
+        uses: actions/checkout@v6
+        with:
+          ref: 530b07a491c1cb037f886acd211a8b92b88bcc11
+          path: candidate
+          fetch-depth: 1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Verify the same benchmark tools are present at both pins
+        run: |
+          cmp baseline/tests/run-live-search-benchmark.cjs candidate/tests/run-live-search-benchmark.cjs
+          cmp baseline/tests/run-live-search-stability.cjs candidate/tests/run-live-search-stability.cjs
+          sha256sum baseline/tests/run-live-search-benchmark.cjs candidate/tests/run-live-search-benchmark.cjs
+          sha256sum baseline/tests/run-live-search-stability.cjs candidate/tests/run-live-search-stability.cjs
+
+      - name: Install identical Playwright version in both checkouts
+        run: |
+          npm install --prefix baseline --no-save playwright@1.55.0
+          npm install --prefix candidate --no-save playwright@1.55.0
+
+      - name: Install the same Chromium build
+        working-directory: candidate
+        run: npx playwright install --with-deps chromium
+
+      - name: Record shared measurement environment
+        run: |
+          mkdir -p "${RUNNER_TEMP}/manasearch-stability"
+          {
+            echo "runner_os=ubuntu-24.04"
+            echo "node_version=$(node --version)"
+            echo "playwright_version=1.55.0"
+            echo "chromium=Playwright-managed Chromium for Playwright 1.55.0"
+            echo "baseline_commit=7d7d155d5d2afbee27f4d328ad216148f58483f1"
+            echo "candidate_commit=530b07a491c1cb037f886acd211a8b92b88bcc11"
+          } > "${RUNNER_TEMP}/manasearch-stability/environment.txt"
+
+      - name: Run five isolated baseline measurements
+        working-directory: baseline
+        env:
+          MANASEARCH_STABILITY_OUTPUT_DIR: ${{ runner.temp }}/manasearch-stability/baseline
+        run: node tests/run-live-search-stability.cjs
+
+      - name: Run five isolated Agent 1 candidate measurements
+        working-directory: candidate
+        env:
+          MANASEARCH_STABILITY_OUTPUT_DIR: ${{ runner.temp }}/manasearch-stability/candidate
+        run: node tests/run-live-search-stability.cjs
+
+      - name: Compare overall and per-scenario changes with run-to-run variation
+        working-directory: tooling
+        env:
+          RUNNER_OS: ${{ runner.os }}
+          MANASEARCH_PLAYWRIGHT_VERSION: "1.55.0"
+          MANASEARCH_CHROMIUM_INSTALL: "Playwright-managed Chromium 140.0.7339.16 (Playwright build v1187)"
+          MANASEARCH_BASELINE_COMMIT: "7d7d155d5d2afbee27f4d328ad216148f58483f1"
+          MANASEARCH_CANDIDATE_COMMIT: "530b07a491c1cb037f886acd211a8b92b88bcc11"
+        run: |
+          node tests/compare-live-search-stability.cjs \
+            "${RUNNER_TEMP}/manasearch-stability/baseline/summary.json" \
+            "${RUNNER_TEMP}/manasearch-stability/candidate/summary.json" \
+            "${RUNNER_TEMP}/manasearch-stability/comparison"
+
+      - name: Upload five-run stability summaries, raw runs, logs, and comparison
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: manasearch-stability-comparison-${{ github.run_id }}
+          path: ${{ runner.temp }}/manasearch-stability/
+          if-no-files-found: warn
+          retention-days: 90
