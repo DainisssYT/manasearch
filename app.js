@@ -17436,7 +17436,10 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, log = true } = {}
     // other is a one-shot ramp/token spell. Keep the distinction measurable, but give these
     // curated role alternatives a partial cadence match; hard negatives must remain at zero.
     const getRolePairScore = id => Number(rolePairResults.find(pair => pair.id === id)?.strategicRoleScore ?? 0);
-    const wildGrowthRoleScore = Number(wildGrowthAnalogue?.scores?.strategicRole ?? 0);
+    const roleMethodManaDorkScenario = caseResults.find(test => test.id === 'mana-dork');
+    const wildGrowthRoleScore = Number(roleMethodManaDorkScenario?.candidates.find(candidate =>
+        candidate.cardId === 'wild-growth'
+    )?.scores?.strategicRole ?? 0);
     const cultivateRolePairScore = getRolePairScore('mana-acceleration-llanowar-cultivate');
     const spawningPitRaiseAlarmScore = getRolePairScore('token-production-spawning-pit-raise-alarm');
     const parallelLivesRaiseAlarmScore = getRolePairScore('token-production-parallel-lives-raise-alarm');
