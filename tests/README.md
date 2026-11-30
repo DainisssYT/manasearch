@@ -72,14 +72,16 @@ node tests/validate-mechanical-ranking-benchmark.cjs
 
 ### Balanced scoring and strategic-role baselines
 
-The fixture `tests/fixtures/mtg-scoring-baseline.json` contains two complementary, manually labeled sets:
+The fixture `tests/fixtures/mtg-scoring-baseline.json` contains two complementary, manually labeled sets, while card selection has its own independent fixture:
 
 - Eight four-candidate scenarios with an exact 8-per-class balance across **same mechanic**, **same role/different mechanic**, **surface-only**, and **poor match**. Four scenarios are mechanic-equivalence queries and four are deck-role queries. It includes a same-power/toughness creature decoy (Llanowar Elves vs. Soul Warden).
 - Thirty-six explicit strategic-role pairs. The original 24 development pairs cover **mana acceleration**, **repeatable card advantage**, **token production**, and **sacrifice outlets**. A separate 12-pair held-out split adds **library tutoring** and **protection**, with three positive alternatives and three hard negatives for each new family. Every pair has a rationale; the held-out card records are disjoint from development scenarios and role pairs. The development labels and existing calibration remain unchanged.
 
 These labels are manually curated expectations, not guessed relevance scores. The browser runner measures mechanical, functional, strategic-role, creature-stat, type-line, and card-proximity channels independently, so an improvement in one kind of relevance cannot hide a regression in another. Strategic-role scores now use structured evidence rather than treating a shared role label as sufficient by itself.
 
-The role-pair fixture marks every record as `development` or `held-out`; `node tests/run-scoring-baseline-data.cjs` enforces split membership, held-out card disjointness, and 3:3 positive/hard-negative balance for library tutoring and protection. These two new families add benchmark coverage only: they do not enable new scoring weights or change production scoring.\n\nStrategic-role profiles now retain multiple supported labels rather than truncating to four. Each role includes an independent confidence estimate and structured evidence for **actions**, **resources**, **timing**, **repeatability**, **costs**, and **restrictions**. The confidence estimate reflects the number of evidence facets present, repeatability-parser confidence, and the number of role-specific anchors. The strategic-role scorer compares resources, role-level action families, repeatability, activation costs, timing, and restrictions. Evidence-based tuning is currently enabled only for the four benchmarked role groups: mana acceleration, card advantage, tokens, and sacrifice outlets. It normalizes different implementations of those deck jobs (for example, a mana dork and a land aura) only within the role channel; all other role families retain their previous scoring formula until they have equivalent labeled coverage. Mechanical graph/function scores remain independent. Activated sacrifice costs are distinguished from one-shot spell additional costs, and one-shot token creation is recorded separately from repeatable token engines.
+The role-pair fixture marks every record as `development` or `held-out`; `node tests/run-scoring-baseline-data.cjs` enforces split membership, held-out card disjointness, and 3:3 positive/hard-negative balance for library tutoring and protection. These two new families add benchmark coverage only: they do not enable new scoring weights or change production scoring.
+
+Strategic-role profiles now retain multiple supported labels rather than truncating to four. Each role includes an independent confidence estimate and structured evidence for **actions**, **resources**, **timing**, **repeatability**, **costs**, and **restrictions**. The confidence estimate reflects the number of evidence facets present, repeatability-parser confidence, and the number of role-specific anchors. The strategic-role scorer compares resources, role-level action families, repeatability, activation costs, timing, and restrictions. Evidence-based tuning is currently enabled only for the four benchmarked role groups: mana acceleration, card advantage, tokens, and sacrifice outlets. It normalizes different implementations of those deck jobs (for example, a mana dork and a land aura) only within the role channel; all other role families retain their previous scoring formula until they have equivalent labeled coverage. Mechanical graph/function scores remain independent. Activated sacrifice costs are distinguished from one-shot spell additional costs, and one-shot token creation is recorded separately from repeatable token engines.
 
 The browser runner records ranks and score summaries for the four-class scenarios, plus per-pair role scores and the full source/candidate role evidence. It still measures creature Power/Toughness independently from type-line similarity and full card proximity, and records zero-score channels as no rank. The full 12-scenario local retrieval benchmark remains a separate end-to-end measure.
 
@@ -90,6 +92,18 @@ node tests/run-scoring-baseline-data.cjs
 ```
 
 The browser regression verifies the structured role-evidence shape, representative role recognition, the draw-trigger/card-advantage distinction, the equal-stat decoy, and no-evidence ranking behavior. It also enforces a minimum positive-pair mean for each role family, checks that positive pairs beat negative controls, asserts that Llanowar Elves/Wild Growth receive meaningful role similarity without becoming mechanically equivalent, and guards against evidence-score changes leaking into unbenchmarked role families. It creates `tests/baselines/scoring-baseline-current.json`; GitHub Actions uploads it as `manasearch-scoring-baseline-<commit>` for 90 days. These role-channel adjustments leave mechanical and functional scoring weights untouched.
+
+### Card-selection benchmark
+
+The standalone `tests/fixtures/mtg-card-selection-benchmark.json` contains 4 cases / 28 cards / 24 source-candidate pairs. Its development and held-out splits each contain 12 pairs, balanced at 6 card-selection positives and 6 hard negatives. Each case includes one raw-draw, one mill, and one graveyard-recursion negative. All card records are disjoint between splits.
+
+Run its dependency-free validator:
+
+```sh
+node tests/validate-card-selection-benchmark.cjs
+```
+
+The validator checks label definitions, the two splits, balanced positives/negatives, all three hard-negative kinds, per-case expected ordering, rationales, card references, and held-out disjointness. Its output is designed to feed a separate scorer adapter: flatten each case into its six `sourceCardId` / `candidate.cardId` pairs, call Agent 1's scorer, and report development and held-out pairwise separation independently. See [Card-selection benchmark documentation](../docs/card-selection-benchmark.md) for the labels, cases, scoring contract, and holdout policy. This fixture and validator do not alter production scoring.
 
 ## 4. Run the benchmarks from the deployed browser console
 
