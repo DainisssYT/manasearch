@@ -15242,8 +15242,28 @@ function buildMechanicalFeatureVector(cardOrGraphA, graphB = null) {
 // full graph/semantic treatment rather than being punished for containing different sub-effects.
 function getMechanicalContrastText(parsedEffects = []) {
     return (Array.isArray(parsedEffects) ? parsedEffects : [])
-        .map(effect => String(effect?.raw || effect?.text || effect?.oracle_text || '').trim())
-        .filter(Boolean).join(' ');
+        // Activation/additional costs are not the card's primary outcome. In particular,
+        // Victimize sacrifices a creature as the price for reanimation; counting "sacrifice"
+        // as a primary action creates a false reanimate-vs-sacrifice contrast.
+        .filter(effect => !effect?.isCostEffect && !effect?.canonical?.params?.isCostEffect)
+        .map(effect => {
+            let raw = String(effect?.raw || effect?.text || effect?.oracle_text || '').trim();
+            if (!raw) return '';
+            const canonicalFunction = String(effect?.canonical?.function || effect?.function || '');
+            const from = String(effect?.from || effect?.canonical?.params?.from || '');
+            const to = String(effect?.to || effect?.canonical?.params?.to || '');
+
+            // The resolving clause may say only "return the chosen cards". Use the structured
+            // source/destination parsed from the preceding selection clause to restore its full
+            // mechanical signature for explicit-contrast detection.
+            if (canonicalFunction === 'reanimate' || (from === 'graveyard' && to === 'battlefield')) {
+                if (!/\bfrom\s+(?:your\s+)?graveyard\b/i.test(raw)) raw += ' from your graveyard';
+                if (!/\b(?:to|onto)\s+(?:the\s+)?battlefield\b/i.test(raw)) raw += ' to the battlefield';
+            }
+            return raw;
+        })
+        .filter(Boolean)
+        .join(' ');
 }
 
 function getSinglePrimaryEffectSignature(text) {

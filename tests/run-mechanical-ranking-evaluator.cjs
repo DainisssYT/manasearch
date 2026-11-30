@@ -153,6 +153,9 @@ async function main() {
       'Victimize preceding sacrifice must be classified as an activation/additional cost');
     assert.ok(!victimizeEffects.some(effect => effect.canonicalFunction === 'mechanic_game_state_condition_profile'),
       'Victimize graveyard target selection must not be mislabeled as an Undergrowth/game-state count mechanic');
+    const victimizePair = pairById.get('reanimation-restricted-creature::victimize');
+    assert.ok(victimizePair?.contrast?.kind !== 'different-primary-effects',
+      'Victimize sacrifice cost must not override its structured reanimation outcome in explicit-contrast scoring');
 
     const caseResults = benchmark.cases.map(item => {
       const candidates = item.candidates.map(candidate => {
@@ -282,6 +285,7 @@ async function main() {
         strictSeparationPasses: totalStrictPasses,
         caseCount: caseResults.length,
         strictSeparationRate: round(totalStrictPasses / caseResults.length),
+        allCasesStrictSeparation: caseResults.every(item => item.strictSeparation),
         pairwisePositiveWins: round(totalPairwisePoints),
         pairwiseComparisons: totalComparisons,
         pairwiseAccuracy: totalComparisons ? round(totalPairwisePoints / totalComparisons) : null,
@@ -333,7 +337,7 @@ async function main() {
     }
     console.log('\nJSON report: ' + path.relative(root, reportPath));
 
-    if (!scorerPass || !thresholdsPass || runtimeDiagnostics.pageErrors.length) {
+    if (!scorerPass || !thresholdsPass || !caseResults.every(item => item.strictSeparation) || runtimeDiagnostics.pageErrors.length) {
       process.exitCode = 1;
     }
   } catch (error) {
