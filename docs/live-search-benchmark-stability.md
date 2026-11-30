@@ -8,7 +8,7 @@ npx playwright install chromium
 node tests/run-live-search-stability.cjs
 ~~~
 
-Run it from the repository root. It launches the existing benchmark runner five times in separate Node processes. Each attempt starts and closes its own headless Chromium process and uses a new, empty Playwright browser context and page; cookies, local storage, session storage, and browser cache are not shared between attempts. Every run serves the same local checkout and offline cards.bin / semantic-index.bin assets. A SHA-256 fingerprint of the application assets and both benchmark scripts is checked before and after each run. If the checkout changes during the sequence, the wrapper stops instead of mixing measurements from different builds.
+Run it from the repository root. It launches the existing benchmark runner five times in separate Node processes and sets its optional internal repeat count to one, so each process performs one 12-scenario measurement. Each attempt starts and closes its own headless Chromium process and uses a new, empty Playwright browser context and page; cookies, local storage, session storage, and browser cache are not shared between attempts. Every run serves the same local checkout and offline cards.bin / semantic-index.bin assets. A SHA-256 fingerprint of the application assets and both benchmark scripts is checked before and after each run. If the checkout changes during the sequence, the wrapper stops instead of mixing measurements from different builds.
 
 ## Output
 
