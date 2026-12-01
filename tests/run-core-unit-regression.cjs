@@ -499,7 +499,7 @@ test('strategic-role evidence separates battlefield reanimation from hand recurs
   const evidence = extractFunction('calculateStrategicRoleEvidenceSimilarity');
   const scorer = extractFunction('calculateStrategicRoleScore');
   const sandbox = {};
-  vm.runInNewContext(\`
+  vm.runInNewContext(`
     const STRATEGIC_ROLE_GROUPS = {
       graveyard_recursion: 'graveyard_recursion', single_target_removal: 'targeted_removal',
       counterspell: 'stack_interaction', tutor: 'tutor', protection: 'protection',
@@ -509,8 +509,8 @@ test('strategic-role evidence separates battlefield reanimation from hand recurs
       'graveyard_recursion', 'targeted_removal', 'tutor', 'protection', 'acceleration'
     ]);
     function roleFingerprintSimilarity() { return 0; }
-    \${evidence}
-    \${scorer}
+    ${evidence}
+    ${scorer}
     const makeRole = (role, group, evidence) => ({
       role, group, score: 0.88, anchors: ['rules-supported role'],
       evidence: {
@@ -592,7 +592,7 @@ test('strategic-role evidence separates battlefield reanimation from hand recurs
       protectionMismatch: calculateStrategicRoleScore([shield], [differentShield]),
       manaCrossMethod: calculateStrategicRoleScore([fastMana], [landRamp])
     };
-  \`, sandbox);
+  `, sandbox);
   assert.ok(sandbox.result.reanimationTwin > sandbox.result.handRecursion + 0.05,
     'graveyard-to-battlefield reanimation must outrank graveyard-to-hand recovery');
   assert.ok(sandbox.result.removalVsDestroy > sandbox.result.removalVsCounter,
