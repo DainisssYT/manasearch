@@ -1,0 +1,1100 @@
+{
+  "schemaVersion": 1,
+  "title": "ManaSearch Mechanical Ranking Benchmark",
+  "curatedOn": "2026-11-30",
+  "description": "A separate, manually labeled ranking set for mechanical equivalence. Each case has two same-mechanic positives and two hard negatives. Positives preserve the queried rules action despite relevant riders or constraints; hard negatives are plausible alternatives whose rules action, target, zone, restriction, cost, or timing materially differs.",
+  "labels": [
+    {
+      "id": "same-mechanic",
+      "meaning": "The candidate performs the same core rules mechanic as the source, even if a rider, cost, target scope, or timing detail differs."
+    },
+    {
+      "id": "hard-negative",
+      "meaning": "The candidate may look related or fill a similar role, but an important rules detail makes it a different mechanic for this query."
+    }
+  ],
+  "contrastAxes": [
+    "action",
+    "target",
+    "zone",
+    "restriction",
+    "cost",
+    "timing"
+  ],
+  "cards": [
+    {
+      "id": "swords-to-plowshares",
+      "name": "Swords to Plowshares",
+      "typeLine": "Instant",
+      "oracleText": "Exile target creature. Its controller gains life equal to its power.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Swords%20to%20Plowshares%22"
+    },
+    {
+      "id": "path-to-exile",
+      "name": "Path to Exile",
+      "typeLine": "Instant",
+      "oracleText": "Exile target creature. Its controller may search their library for a basic land card, put that card onto the battlefield tapped, then shuffle.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Path%20to%20Exile%22"
+    },
+    {
+      "id": "winds-of-abandon",
+      "name": "Winds of Abandon",
+      "typeLine": "Sorcery",
+      "oracleText": "Exile target creature you don't control. For each creature exiled this way, its controller searches their library for a basic land card. Those players put those cards onto the battlefield tapped, then shuffle.\nOverload {4}{W}{W}.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Winds%20of%20Abandon%22"
+    },
+    {
+      "id": "go-for-the-throat",
+      "name": "Go for the Throat",
+      "typeLine": "Instant",
+      "oracleText": "Destroy target nonartifact creature.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Go%20for%20the%20Throat%22"
+    },
+    {
+      "id": "condemn",
+      "name": "Condemn",
+      "typeLine": "Instant",
+      "oracleText": "Put target attacking creature on the bottom of its owner's library. Its controller gains life equal to its toughness.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Condemn%22"
+    },
+    {
+      "id": "doom-blade",
+      "name": "Doom Blade",
+      "typeLine": "Instant",
+      "oracleText": "Destroy target nonblack creature.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Doom%20Blade%22"
+    },
+    {
+      "id": "murder",
+      "name": "Murder",
+      "typeLine": "Instant",
+      "oracleText": "Destroy target creature.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Murder%22"
+    },
+    {
+      "id": "heros-downfall",
+      "name": "Hero's Downfall",
+      "typeLine": "Instant",
+      "oracleText": "Destroy target creature or planeswalker.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Hero's%20Downfall%22"
+    },
+    {
+      "id": "lignify",
+      "name": "Lignify",
+      "typeLine": "Tribal Enchantment — Treefolk Aura",
+      "oracleText": "Enchant creature\nEnchanted creature loses all abilities and is a Treefolk with base power and toughness 0/4.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Lignify%22"
+    },
+    {
+      "id": "imprisoned-in-the-moon",
+      "name": "Imprisoned in the Moon",
+      "typeLine": "Enchantment — Aura",
+      "oracleText": "Enchant creature, land, or planeswalker\nEnchanted permanent is a colorless land with '{T}: Add {C}' and loses all other card types and abilities.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Imprisoned%20in%20the%20Moon%22"
+    },
+    {
+      "id": "counterspell",
+      "name": "Counterspell",
+      "typeLine": "Instant",
+      "oracleText": "Counter target spell.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Counterspell%22"
+    },
+    {
+      "id": "cancel",
+      "name": "Cancel",
+      "typeLine": "Instant",
+      "oracleText": "Counter target spell.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Cancel%22"
+    },
+    {
+      "id": "dissolve",
+      "name": "Dissolve",
+      "typeLine": "Instant",
+      "oracleText": "Counter target spell. Scry 1.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Dissolve%22"
+    },
+    {
+      "id": "negate",
+      "name": "Negate",
+      "typeLine": "Instant",
+      "oracleText": "Counter target noncreature spell.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Negate%22"
+    },
+    {
+      "id": "essence-scatter",
+      "name": "Essence Scatter",
+      "typeLine": "Instant",
+      "oracleText": "Counter target creature spell.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Essence%20Scatter%22"
+    },
+    {
+      "id": "dovins-veto",
+      "name": "Dovin's Veto",
+      "typeLine": "Instant",
+      "oracleText": "This spell can't be countered. Counter target noncreature spell.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Dovin's%20Veto%22"
+    },
+    {
+      "id": "countersquall",
+      "name": "Countersquall",
+      "typeLine": "Instant",
+      "oracleText": "Counter target noncreature spell. Its controller loses 2 life.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Countersquall%22"
+    },
+    {
+      "id": "dispel",
+      "name": "Dispel",
+      "typeLine": "Instant",
+      "oracleText": "Counter target instant spell.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Dispel%22"
+    },
+    {
+      "id": "annul",
+      "name": "Annul",
+      "typeLine": "Instant",
+      "oracleText": "Counter target artifact or enchantment spell.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Annul%22"
+    },
+    {
+      "id": "reanimate",
+      "name": "Reanimate",
+      "typeLine": "Sorcery",
+      "oracleText": "Put target creature card from a graveyard onto the battlefield under your control. You lose life equal to that card's mana value.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Reanimate%22"
+    },
+    {
+      "id": "animate-dead",
+      "name": "Animate Dead",
+      "typeLine": "Enchantment — Aura",
+      "oracleText": "Enchant creature card in a graveyard\nWhen Animate Dead enters, if it's on the battlefield, it loses 'enchant creature card in a graveyard' and gains 'enchant creature put onto the battlefield with this Aura.' Return enchanted creature card to the battlefield under your control and attach Animate Dead to it. When Animate Dead leaves the battlefield, that creature's controller sacrifices it. Enchanted creature gets -1/-0.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Animate%20Dead%22"
+    },
+    {
+      "id": "exhume",
+      "name": "Exhume",
+      "typeLine": "Sorcery",
+      "oracleText": "Each player puts a creature card from their graveyard onto the battlefield.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Exhume%22"
+    },
+    {
+      "id": "eternal-witness",
+      "name": "Eternal Witness",
+      "typeLine": "Creature — Human Shaman",
+      "oracleText": "When Eternal Witness enters, you may return target card from your graveyard to your hand.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Eternal%20Witness%22"
+    },
+    {
+      "id": "gaeas-blessing",
+      "name": "Gaea's Blessing",
+      "typeLine": "Sorcery",
+      "oracleText": "Target player shuffles up to three target cards from their graveyard into their library. Draw a card.\nWhen Gaea's Blessing is put into your graveyard from your library, shuffle your graveyard into your library.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Gaea's%20Blessing%22"
+    },
+    {
+      "id": "unearth",
+      "name": "Unearth",
+      "typeLine": "Sorcery",
+      "oracleText": "Return target creature card with mana value 3 or less from your graveyard to the battlefield. Cycling {2}.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Unearth%22"
+    },
+    {
+      "id": "persist",
+      "name": "Persist",
+      "typeLine": "Sorcery",
+      "oracleText": "Return target creature card from your graveyard to the battlefield with a -1/-1 counter on it.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Persist%22"
+    },
+    {
+      "id": "victimize",
+      "name": "Victimize",
+      "typeLine": "Sorcery",
+      "oracleText": "Choose two target creature cards in your graveyard. Sacrifice a creature. If you do, return the chosen cards to the battlefield tapped.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Victimize%22"
+    },
+    {
+      "id": "regrowth",
+      "name": "Regrowth",
+      "typeLine": "Sorcery",
+      "oracleText": "Return target card from your graveyard to your hand.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Regrowth%22"
+    },
+    {
+      "id": "sol-ring",
+      "name": "Sol Ring",
+      "typeLine": "Artifact",
+      "oracleText": "{T}: Add {C}{C}.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Sol%20Ring%22"
+    },
+    {
+      "id": "mana-vault",
+      "name": "Mana Vault",
+      "typeLine": "Artifact",
+      "oracleText": "Mana Vault doesn't untap during your untap step.\nAt the beginning of your upkeep, you may pay {4}. If you do, untap Mana Vault.\n{T}: Add {C}{C}{C}.\nAt the beginning of your draw step, if Mana Vault is tapped, it deals 1 damage to you.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Mana%20Vault%22"
+    },
+    {
+      "id": "thran-dynamo",
+      "name": "Thran Dynamo",
+      "typeLine": "Artifact",
+      "oracleText": "{T}: Add {C}{C}{C}.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Thran%20Dynamo%22"
+    },
+    {
+      "id": "ashnods-altar",
+      "name": "Ashnod's Altar",
+      "typeLine": "Artifact",
+      "oracleText": "Sacrifice a creature: Add {C}{C}.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Ashnod's%20Altar%22"
+    },
+    {
+      "id": "chromatic-star",
+      "name": "Chromatic Star",
+      "typeLine": "Artifact",
+      "oracleText": "{1}, {T}, Sacrifice this artifact: Add one mana of any color.\nWhen Chromatic Star is put into a graveyard from the battlefield, draw a card.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Chromatic%20Star%22"
+    },
+    {
+      "id": "llanowar-elves",
+      "name": "Llanowar Elves",
+      "typeLine": "Creature — Elf Druid",
+      "oracleText": "{T}: Add {G}.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Llanowar%20Elves%22"
+    },
+    {
+      "id": "elvish-mystic",
+      "name": "Elvish Mystic",
+      "typeLine": "Creature — Elf Druid",
+      "oracleText": "{T}: Add {G}.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Elvish%20Mystic%22"
+    },
+    {
+      "id": "birds-of-paradise",
+      "name": "Birds of Paradise",
+      "typeLine": "Creature — Bird",
+      "oracleText": "Flying\n{T}: Add one mana of any color.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Birds%20of%20Paradise%22"
+    },
+    {
+      "id": "arbor-elf",
+      "name": "Arbor Elf",
+      "typeLine": "Creature — Elf Druid",
+      "oracleText": "{T}: Untap target Forest.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Arbor%20Elf%22"
+    },
+    {
+      "id": "sakura-tribe-elder",
+      "name": "Sakura-Tribe Elder",
+      "typeLine": "Creature — Snake Shaman",
+      "oracleText": "Sacrifice this creature: Search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Sakura-Tribe%20Elder%22"
+    },
+    {
+      "id": "rampant-growth",
+      "name": "Rampant Growth",
+      "typeLine": "Sorcery",
+      "oracleText": "Search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Rampant%20Growth%22"
+    },
+    {
+      "id": "farseek",
+      "name": "Farseek",
+      "typeLine": "Sorcery",
+      "oracleText": "Search your library for a Plains, Island, Swamp, or Mountain card, put it onto the battlefield tapped, then shuffle.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Farseek%22"
+    },
+    {
+      "id": "natures-lore",
+      "name": "Nature's Lore",
+      "typeLine": "Sorcery",
+      "oracleText": "Search your library for a Forest card, put it onto the battlefield, then shuffle.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Nature's%20Lore%22"
+    },
+    {
+      "id": "explore",
+      "name": "Explore",
+      "typeLine": "Sorcery",
+      "oracleText": "You may play an additional land this turn.\nDraw a card.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Explore%22"
+    },
+    {
+      "id": "growth-spiral",
+      "name": "Growth Spiral",
+      "typeLine": "Instant",
+      "oracleText": "Draw a card. You may put a land card from your hand onto the battlefield.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Growth%20Spiral%22"
+    },
+    {
+      "id": "beast-within",
+      "name": "Beast Within",
+      "typeLine": "Instant",
+      "oracleText": "Destroy target permanent. Its controller creates a 3/3 green Beast creature token.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Beast%20Within%22"
+    },
+    {
+      "id": "generous-gift",
+      "name": "Generous Gift",
+      "typeLine": "Instant",
+      "oracleText": "Destroy target permanent. Its controller creates a 3/3 green Elephant creature token.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Generous%20Gift%22"
+    },
+    {
+      "id": "putrefy",
+      "name": "Putrefy",
+      "typeLine": "Instant",
+      "oracleText": "Destroy target artifact or creature. It can't be regenerated.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Putrefy%22"
+    },
+    {
+      "id": "chaos-warp",
+      "name": "Chaos Warp",
+      "typeLine": "Instant",
+      "oracleText": "The owner of target permanent shuffles it into their library, then reveals the top card of their library. If it's a permanent card, they put it onto the battlefield.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Chaos%20Warp%22"
+    },
+    {
+      "id": "reality-shift",
+      "name": "Reality Shift",
+      "typeLine": "Instant",
+      "oracleText": "Exile target creature. Its controller manifests the top card of their library.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Reality%20Shift%22"
+    },
+    {
+      "id": "dread-return",
+      "name": "Dread Return",
+      "typeLine": "Sorcery",
+      "oracleText": "Return target creature card from your graveyard to the battlefield.\nFlashback—Sacrifice three creatures.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Dread%20Return%22"
+    },
+    {
+      "id": "zombify",
+      "name": "Zombify",
+      "typeLine": "Sorcery",
+      "oracleText": "Return target creature card from your graveyard to the battlefield.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Zombify%22"
+    },
+    {
+      "id": "blood-for-bones",
+      "name": "Blood for Bones",
+      "typeLine": "Sorcery",
+      "oracleText": "As an additional cost to cast this spell, sacrifice a creature.\nReturn a creature card from your graveyard to the battlefield, then return another creature card from your graveyard to your hand.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Blood%20for%20Bones%22"
+    },
+    {
+      "id": "gravedigger",
+      "name": "Gravedigger",
+      "typeLine": "Creature — Zombie",
+      "oracleText": "When Gravedigger enters, you may return target creature card from your graveyard to your hand.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Gravedigger%22"
+    },
+    {
+      "id": "raise-dead",
+      "name": "Raise Dead",
+      "typeLine": "Sorcery",
+      "oracleText": "Return target creature card from your graveyard to your hand.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Raise%20Dead%22"
+    },
+    {
+      "id": "mind-stone",
+      "name": "Mind Stone",
+      "typeLine": "Artifact",
+      "oracleText": "{T}: Add {C}.\n{1}, {T}, Sacrifice this artifact: Draw a card.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Mind%20Stone%22"
+    },
+    {
+      "id": "thought-vessel",
+      "name": "Thought Vessel",
+      "typeLine": "Artifact",
+      "oracleText": "You have no maximum hand size.\n{T}: Add {C}.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Thought%20Vessel%22"
+    },
+    {
+      "id": "prismatic-lens",
+      "name": "Prismatic Lens",
+      "typeLine": "Artifact",
+      "oracleText": "{T}: Add {C}.\n{1}, {T}: Add one mana of any color.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Prismatic%20Lens%22"
+    },
+    {
+      "id": "lotus-petal",
+      "name": "Lotus Petal",
+      "typeLine": "Artifact",
+      "oracleText": "{T}, Sacrifice Lotus Petal: Add one mana of any color.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Lotus%20Petal%22"
+    },
+    {
+      "id": "wayfarers-bauble",
+      "name": "Wayfarer's Bauble",
+      "typeLine": "Artifact",
+      "oracleText": "{2}, {T}, Sacrifice this artifact: Search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Wayfarer%27s%20Bauble%22"
+    }
+  ],
+  "cases": [
+    {
+      "id": "removal-creature-exile",
+      "family": "removal",
+      "sourceCardId": "swords-to-plowshares",
+      "query": "Exile a target creature.",
+      "rationale": "The requested mechanic is targeted creature exile. Life gain or a land-search drawback is secondary; destroying the creature or moving it to a different zone is not equivalent.",
+      "orderingRationale": "Path to Exile is the closest one-for-one action. Winds of Abandon retains the exile action but adds sorcery timing, an opponent-only target restriction, and overload. Destruction and library-bottom placement are lower-ranked hard negatives.",
+      "expectedOrder": [
+        "path-to-exile",
+        "winds-of-abandon",
+        "go-for-the-throat",
+        "condemn"
+      ],
+      "candidates": [
+        {
+          "cardId": "path-to-exile",
+          "label": "same-mechanic",
+          "expectedRank": 1,
+          "rationale": "Exiles the target creature just like the source; the basic-land search is a drawback rather than a different removal action.",
+          "contrastAxes": []
+        },
+        {
+          "cardId": "winds-of-abandon",
+          "label": "same-mechanic",
+          "expectedRank": 2,
+          "rationale": "Still exiles a creature, but it is sorcery-speed, only targets an opponent's creature, and has an overload mode.",
+          "contrastAxes": [
+            "target",
+            "cost",
+            "timing"
+          ]
+        },
+        {
+          "cardId": "go-for-the-throat",
+          "label": "hard-negative",
+          "expectedRank": 3,
+          "rationale": "Destroys rather than exiles the creature, and additionally excludes artifact creatures.",
+          "contrastAxes": [
+            "action",
+            "restriction"
+          ]
+        },
+        {
+          "cardId": "condemn",
+          "label": "hard-negative",
+          "expectedRank": 4,
+          "rationale": "Moves only an attacking creature to the bottom of its owner's library instead of exiling it.",
+          "contrastAxes": [
+            "action",
+            "target",
+            "zone",
+            "restriction"
+          ]
+        }
+      ],
+      "split": "development"
+    },
+    {
+      "id": "removal-creature-destroy",
+      "family": "removal",
+      "sourceCardId": "doom-blade",
+      "query": "Destroy a target creature.",
+      "rationale": "The queried mechanic is targeted creature destruction. A broader target class or a different printed cost remains closer than an aura that neutralizes the creature without destroying it.",
+      "orderingRationale": "Murder matches the target and destroy action most directly. Hero's Downfall adds planeswalkers to the target class and costs more. Lignify and Imprisoned in the Moon suppress or transform a permanent without performing destruction.",
+      "expectedOrder": [
+        "murder",
+        "heros-downfall",
+        "lignify",
+        "imprisoned-in-the-moon"
+      ],
+      "candidates": [
+        {
+          "cardId": "murder",
+          "label": "same-mechanic",
+          "expectedRank": 1,
+          "rationale": "Destroys a target creature with no color restriction; it matches the source's action and target class.",
+          "contrastAxes": []
+        },
+        {
+          "cardId": "heros-downfall",
+          "label": "same-mechanic",
+          "expectedRank": 2,
+          "rationale": "Destroys a target creature, while also allowing a planeswalker target and requiring an extra black mana.",
+          "contrastAxes": [
+            "target",
+            "cost"
+          ]
+        },
+        {
+          "cardId": "lignify",
+          "label": "hard-negative",
+          "expectedRank": 3,
+          "rationale": "Enchants and blanks a creature rather than destroying it; the permanent remains on the battlefield.",
+          "contrastAxes": [
+            "action",
+            "zone"
+          ]
+        },
+        {
+          "cardId": "imprisoned-in-the-moon",
+          "label": "hard-negative",
+          "expectedRank": 4,
+          "rationale": "Turns a creature, land, or planeswalker into a land rather than destroying the permanent.",
+          "contrastAxes": [
+            "action",
+            "target",
+            "zone"
+          ]
+        }
+      ],
+      "split": "development"
+    },
+    {
+      "id": "counterspell-unrestricted",
+      "family": "counterspells",
+      "sourceCardId": "counterspell",
+      "query": "Counter any target spell.",
+      "rationale": "The requested action is countering a spell on the stack without a card-type restriction. A small rider is acceptable; restricting the target to a spell class is not.",
+      "orderingRationale": "Cancel is the closest same-action substitute at the same mana value. Dissolve keeps the unrestricted counter action and adds scry. Negate and Essence Scatter are hard negatives because each excludes a major spell class.",
+      "expectedOrder": [
+        "cancel",
+        "dissolve",
+        "negate",
+        "essence-scatter"
+      ],
+      "candidates": [
+        {
+          "cardId": "cancel",
+          "label": "same-mechanic",
+          "expectedRank": 1,
+          "rationale": "Counters any target spell, with the same target scope and no extra condition; it costs one generic mana more.",
+          "contrastAxes": []
+        },
+        {
+          "cardId": "dissolve",
+          "label": "same-mechanic",
+          "expectedRank": 2,
+          "rationale": "Counters any target spell and adds scry 1; the extra rider does not change the core action.",
+          "contrastAxes": [
+            "cost"
+          ]
+        },
+        {
+          "cardId": "negate",
+          "label": "hard-negative",
+          "expectedRank": 3,
+          "rationale": "Can counter only noncreature spells, so creature spells are excluded.",
+          "contrastAxes": [
+            "target",
+            "restriction"
+          ]
+        },
+        {
+          "cardId": "essence-scatter",
+          "label": "hard-negative",
+          "expectedRank": 4,
+          "rationale": "Can counter only creature spells, so noncreature spells are excluded.",
+          "contrastAxes": [
+            "target",
+            "restriction"
+          ]
+        }
+      ],
+      "split": "development"
+    },
+    {
+      "id": "counterspell-noncreature",
+      "family": "counterspells",
+      "sourceCardId": "negate",
+      "query": "Counter a target noncreature spell.",
+      "rationale": "The requested mechanic is countering a noncreature spell. Narrower spell-type counters are hard negatives even though they also use the word 'counter'.",
+      "orderingRationale": "Dovin's Veto and Countersquall retain the noncreature-spell target class. Dispel narrows that class to instants, while Annul narrows it to artifact or enchantment spells.",
+      "expectedOrder": [
+        "dovins-veto",
+        "countersquall",
+        "dispel",
+        "annul"
+      ],
+      "candidates": [
+        {
+          "cardId": "dovins-veto",
+          "label": "same-mechanic",
+          "expectedRank": 1,
+          "rationale": "Counters a target noncreature spell exactly; its uncounterable rider is additional protection.",
+          "contrastAxes": []
+        },
+        {
+          "cardId": "countersquall",
+          "label": "same-mechanic",
+          "expectedRank": 2,
+          "rationale": "Counters a target noncreature spell and adds life loss, preserving the requested action and target scope.",
+          "contrastAxes": []
+        },
+        {
+          "cardId": "dispel",
+          "label": "hard-negative",
+          "expectedRank": 3,
+          "rationale": "Counters only instant spells, which is a narrower timing/type restriction than all noncreature spells.",
+          "contrastAxes": [
+            "target",
+            "restriction",
+            "timing"
+          ]
+        },
+        {
+          "cardId": "annul",
+          "label": "hard-negative",
+          "expectedRank": 4,
+          "rationale": "Counters only artifact or enchantment spells, excluding other noncreature spell types.",
+          "contrastAxes": [
+            "target",
+            "restriction"
+          ]
+        }
+      ],
+      "split": "development"
+    },
+    {
+      "id": "reanimation-graveyard-to-battlefield",
+      "family": "reanimation",
+      "sourceCardId": "reanimate",
+      "query": "Return a creature card from a graveyard to the battlefield.",
+      "rationale": "The requested mechanic changes a creature card from a graveyard zone to the battlefield. Control, symmetry, attachment, and life-loss details may vary; hand or library recovery is not reanimation to the battlefield.",
+      "orderingRationale": "Animate Dead returns the enchanted creature card to the battlefield under your control. Exhume performs the same zone transition symmetrically. Eternal Witness returns a card to hand, while Gaea's Blessing moves graveyard cards into a library.",
+      "expectedOrder": [
+        "animate-dead",
+        "exhume",
+        "eternal-witness",
+        "gaeas-blessing"
+      ],
+      "candidates": [
+        {
+          "cardId": "animate-dead",
+          "label": "same-mechanic",
+          "expectedRank": 1,
+          "rationale": "Returns a creature card from a graveyard to the battlefield under your control; the Aura attachment and -1/-0 rider are implementation details.",
+          "contrastAxes": []
+        },
+        {
+          "cardId": "exhume",
+          "label": "same-mechanic",
+          "expectedRank": 2,
+          "rationale": "Returns a creature card from each player's graveyard to the battlefield, preserving the same zone transition but making it symmetrical.",
+          "contrastAxes": [
+            "target",
+            "restriction"
+          ]
+        },
+        {
+          "cardId": "eternal-witness",
+          "label": "hard-negative",
+          "expectedRank": 3,
+          "rationale": "Returns a card from the graveyard to its owner's hand, not to the battlefield.",
+          "contrastAxes": [
+            "action",
+            "zone"
+          ]
+        },
+        {
+          "cardId": "gaeas-blessing",
+          "label": "hard-negative",
+          "expectedRank": 4,
+          "rationale": "Shuffles graveyard cards into a library instead of returning a creature to the battlefield.",
+          "contrastAxes": [
+            "action",
+            "target",
+            "zone"
+          ]
+        }
+      ],
+      "split": "development"
+    },
+    {
+      "id": "reanimation-restricted-creature",
+      "family": "reanimation",
+      "sourceCardId": "unearth",
+      "query": "Return a restricted creature card from your graveyard to the battlefield.",
+      "rationale": "This case checks that a return-to-battlefield action remains the positive mechanic even when its candidates add counters or sacrifice costs. Recovering a card to hand or library is not the same action.",
+      "orderingRationale": "Persist returns a creature from the graveyard to the battlefield with a counter. Victimize uses a sacrifice cost and returns two creatures tapped. Regrowth and Gaea's Blessing end in different zones.",
+      "expectedOrder": [
+        "persist",
+        "victimize",
+        "regrowth",
+        "gaeas-blessing"
+      ],
+      "candidates": [
+        {
+          "cardId": "persist",
+          "label": "same-mechanic",
+          "expectedRank": 1,
+          "rationale": "Returns a creature card from the graveyard to the battlefield; the -1/-1 counter is an added condition.",
+          "contrastAxes": []
+        },
+        {
+          "cardId": "victimize",
+          "label": "same-mechanic",
+          "expectedRank": 2,
+          "rationale": "Sacrifices a creature as an additional cost and returns two creature cards to the battlefield tapped.",
+          "contrastAxes": [
+            "cost",
+            "timing"
+          ]
+        },
+        {
+          "cardId": "regrowth",
+          "label": "hard-negative",
+          "expectedRank": 3,
+          "rationale": "Returns a card from the graveyard to the hand, not the battlefield.",
+          "contrastAxes": [
+            "action",
+            "zone"
+          ]
+        },
+        {
+          "cardId": "gaeas-blessing",
+          "label": "hard-negative",
+          "expectedRank": 4,
+          "rationale": "Moves selected graveyard cards to the library rather than reanimating a creature.",
+          "contrastAxes": [
+            "action",
+            "target",
+            "zone"
+          ]
+        }
+      ],
+      "split": "development"
+    },
+    {
+      "id": "mana-acceleration-artifact-tap",
+      "family": "mana-acceleration",
+      "sourceCardId": "sol-ring",
+      "query": "Tap an artifact to add mana directly.",
+      "rationale": "The queried mechanic is an artifact's tap ability directly producing mana. Added untap costs and different mana quantities are still the same core action; sacrifice costs change the activation mechanic.",
+      "orderingRationale": "Thran Dynamo and Mana Vault both tap to add colorless mana. Ashnod's Altar requires sacrificing a creature, while Chromatic Star requires paying mana and sacrificing itself as part of the activation.",
+      "expectedOrder": [
+        "thran-dynamo",
+        "mana-vault",
+        "ashnods-altar",
+        "chromatic-star"
+      ],
+      "candidates": [
+        {
+          "cardId": "thran-dynamo",
+          "label": "same-mechanic",
+          "expectedRank": 1,
+          "rationale": "An artifact with the same direct tap-for-mana action; it produces three colorless mana rather than two.",
+          "contrastAxes": []
+        },
+        {
+          "cardId": "mana-vault",
+          "label": "same-mechanic",
+          "expectedRank": 2,
+          "rationale": "An artifact that taps to add colorless mana; its untap restriction and upkeep payment change timing and upkeep cost, not the mana-producing action.",
+          "contrastAxes": [
+            "cost",
+            "timing"
+          ]
+        },
+        {
+          "cardId": "ashnods-altar",
+          "label": "hard-negative",
+          "expectedRank": 3,
+          "rationale": "Produces mana only by sacrificing a creature; the activation cost and action are materially different.",
+          "contrastAxes": [
+            "action",
+            "cost"
+          ]
+        },
+        {
+          "cardId": "chromatic-star",
+          "label": "hard-negative",
+          "expectedRank": 4,
+          "rationale": "Requires a mana payment, tapping, and sacrificing itself to make one mana; it is not a repeatable artifact tap-for-mana rock.",
+          "contrastAxes": [
+            "action",
+            "cost",
+            "timing"
+          ]
+        }
+      ],
+      "split": "development"
+    },
+    {
+      "id": "mana-acceleration-creature-tap",
+      "family": "mana-acceleration",
+      "sourceCardId": "llanowar-elves",
+      "query": "Tap a creature to add mana directly.",
+      "rationale": "The requested mechanic is a creature's tap ability directly adding mana. Indirectly untapping a land or sacrificing a creature to find a land is a different implementation of acceleration.",
+      "orderingRationale": "Elvish Mystic repeats the source's green-mana tap ability, and Birds of Paradise broadens the mana color. Arbor Elf untaps a Forest instead of producing mana, while Sakura-Tribe Elder sacrifices itself to search for a land.",
+      "expectedOrder": [
+        "elvish-mystic",
+        "birds-of-paradise",
+        "arbor-elf",
+        "sakura-tribe-elder"
+      ],
+      "candidates": [
+        {
+          "cardId": "elvish-mystic",
+          "label": "same-mechanic",
+          "expectedRank": 1,
+          "rationale": "Has the same creature tap ability that adds one green mana.",
+          "contrastAxes": []
+        },
+        {
+          "cardId": "birds-of-paradise",
+          "label": "same-mechanic",
+          "expectedRank": 2,
+          "rationale": "Uses the same direct creature tap-for-mana action, with any-color output and flying as an extra ability.",
+          "contrastAxes": []
+        },
+        {
+          "cardId": "arbor-elf",
+          "label": "hard-negative",
+          "expectedRank": 3,
+          "rationale": "Taps to untap a Forest; it enables mana indirectly but does not itself add mana.",
+          "contrastAxes": [
+            "action",
+            "target"
+          ]
+        },
+        {
+          "cardId": "sakura-tribe-elder",
+          "label": "hard-negative",
+          "expectedRank": 4,
+          "rationale": "Sacrifices itself to search for a basic land and put it onto the battlefield tapped; it does not tap to add mana.",
+          "contrastAxes": [
+            "action",
+            "cost",
+            "zone",
+            "timing"
+          ]
+        }
+      ],
+      "split": "development"
+    },
+    {
+      "id": "mana-acceleration-land-search",
+      "family": "mana-acceleration",
+      "sourceCardId": "rampant-growth",
+      "query": "Search your library for a land and put it onto the battlefield.",
+      "rationale": "The requested mechanic is library-to-battlefield land ramp. The land subtype and tapped status may vary; putting a land from hand onto the battlefield or granting an extra land play is a different action.",
+      "orderingRationale": "Farseek and Nature's Lore both search the library and put a land directly onto the battlefield. Explore only grants an extra land play, and Growth Spiral puts a land from hand onto the battlefield.",
+      "expectedOrder": [
+        "farseek",
+        "natures-lore",
+        "explore",
+        "growth-spiral"
+      ],
+      "candidates": [
+        {
+          "cardId": "farseek",
+          "label": "same-mechanic",
+          "expectedRank": 1,
+          "rationale": "Searches the library and puts the found land onto the battlefield tapped; the eligible land types differ.",
+          "contrastAxes": []
+        },
+        {
+          "cardId": "natures-lore",
+          "label": "same-mechanic",
+          "expectedRank": 2,
+          "rationale": "Searches the library for a Forest and puts it onto the battlefield; the land enters untapped instead of tapped.",
+          "contrastAxes": [
+            "restriction",
+            "timing"
+          ]
+        },
+        {
+          "cardId": "explore",
+          "label": "hard-negative",
+          "expectedRank": 3,
+          "rationale": "Grants an additional land play and draws a card; it does not search the library or put a land directly onto the battlefield.",
+          "contrastAxes": [
+            "action",
+            "zone",
+            "timing"
+          ]
+        },
+        {
+          "cardId": "growth-spiral",
+          "label": "hard-negative",
+          "expectedRank": 4,
+          "rationale": "Draws a card and may put a land from hand onto the battlefield; the source zone and action differ from library search.",
+          "contrastAxes": [
+            "action",
+            "zone",
+            "timing"
+          ]
+        }
+      ],
+      "split": "development"
+    },
+    {
+      "id": "removal-permanent-destruction-held-out",
+      "family": "removal",
+      "split": "held-out",
+      "sourceCardId": "beast-within",
+      "query": "Destroy target permanent.",
+      "rationale": "The requested action is to destroy a target permanent without limiting the target to a particular permanent type. Token creation is an accompanying drawback, not a different removal action.",
+      "orderingRationale": "Generous Gift preserves the destroy-any-permanent action and target scope. Putrefy still destroys, but its target is restricted to artifacts and creatures. Chaos Warp shuffles the permanent into a library rather than destroying it, while Reality Shift exiles a creature and changes its zone by a different action.",
+      "expectedOrder": [
+        "generous-gift",
+        "putrefy",
+        "chaos-warp",
+        "reality-shift"
+      ],
+      "candidates": [
+        {
+          "cardId": "generous-gift",
+          "label": "same-mechanic",
+          "expectedRank": 1,
+          "rationale": "Destroys any target permanent, matching the source's action and target scope; creating an Elephant token is only an additional drawback.",
+          "contrastAxes": []
+        },
+        {
+          "cardId": "putrefy",
+          "label": "same-mechanic",
+          "expectedRank": 2,
+          "rationale": "Uses the same destroy action, but narrows legal targets to artifacts and creatures instead of all permanents.",
+          "contrastAxes": [
+            "target",
+            "restriction"
+          ]
+        },
+        {
+          "cardId": "chaos-warp",
+          "label": "hard-negative",
+          "expectedRank": 3,
+          "rationale": "Does not destroy the permanent; its owner shuffles it into the library and may reveal a replacement permanent.",
+          "contrastAxes": [
+            "action",
+            "zone"
+          ]
+        },
+        {
+          "cardId": "reality-shift",
+          "label": "hard-negative",
+          "expectedRank": 4,
+          "rationale": "Exiles only a creature and then manifests a replacement card, rather than destroying the target permanent.",
+          "contrastAxes": [
+            "action",
+            "target",
+            "zone"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "reanimation-single-creature-to-battlefield-held-out",
+      "family": "reanimation",
+      "split": "held-out",
+      "sourceCardId": "dread-return",
+      "query": "Return a creature card from your graveyard to the battlefield.",
+      "rationale": "The defining mechanic is moving a creature card from the graveyard directly to the battlefield. Extra costs, flashback, and secondary graveyard effects may change implementation without changing that primary zone transition.",
+      "orderingRationale": "Zombify is a direct one-card reanimation spell with the same target and destination. Blood for Bones performs the same graveyard-to-battlefield move but requires a creature sacrifice and also returns a second card to hand. Gravedigger and Raise Dead recover creatures to hand instead, so they do not reanimate them.",
+      "expectedOrder": [
+        "zombify",
+        "blood-for-bones",
+        "gravedigger",
+        "raise-dead"
+      ],
+      "candidates": [
+        {
+          "cardId": "zombify",
+          "label": "same-mechanic",
+          "expectedRank": 1,
+          "rationale": "Returns a target creature card from your graveyard directly to the battlefield, matching the source's target and zone transition.",
+          "contrastAxes": []
+        },
+        {
+          "cardId": "blood-for-bones",
+          "label": "same-mechanic",
+          "expectedRank": 2,
+          "rationale": "Returns a creature card from the graveyard to the battlefield, but requires sacrificing a creature and also returns another card to hand.",
+          "contrastAxes": [
+            "cost",
+            "zone"
+          ]
+        },
+        {
+          "cardId": "gravedigger",
+          "label": "hard-negative",
+          "expectedRank": 3,
+          "rationale": "Its enters ability returns a creature card from the graveyard to the hand, not to the battlefield.",
+          "contrastAxes": [
+            "action",
+            "zone",
+            "timing"
+          ]
+        },
+        {
+          "cardId": "raise-dead",
+          "label": "hard-negative",
+          "expectedRank": 4,
+          "rationale": "Returns a creature card from the graveyard to the hand; it does not put that creature onto the battlefield.",
+          "contrastAxes": [
+            "action",
+            "zone"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mana-acceleration-reusable-artifact-rock-held-out",
+      "family": "mana-acceleration",
+      "split": "held-out",
+      "sourceCardId": "mind-stone",
+      "query": "Tap an artifact to add mana directly.",
+      "rationale": "The requested mechanic is a reusable artifact whose tap ability adds mana directly to the mana pool. A secondary ability is acceptable, but consuming the artifact or searching for a land is a materially different activation.",
+      "orderingRationale": "Thought Vessel and Prismatic Lens both remain on the battlefield after tapping to add mana directly. Lotus Petal also produces mana when tapped, but sacrifices itself as part of the cost and is therefore a one-shot source. Wayfarer's Bauble instead spends mana, taps, and sacrifices itself to find a tapped land; it never adds mana directly.",
+      "expectedOrder": [
+        "thought-vessel",
+        "prismatic-lens",
+        "lotus-petal",
+        "wayfarers-bauble"
+      ],
+      "candidates": [
+        {
+          "cardId": "thought-vessel",
+          "label": "same-mechanic",
+          "expectedRank": 1,
+          "rationale": "A reusable artifact with a direct tap-for-colorless-mana ability; its maximum-hand-size text is an unrelated extra ability.",
+          "contrastAxes": []
+        },
+        {
+          "cardId": "prismatic-lens",
+          "label": "same-mechanic",
+          "expectedRank": 2,
+          "rationale": "A reusable artifact that taps to add colorless mana and has a second paid mode for colored mana.",
+          "contrastAxes": [
+            "cost"
+          ]
+        },
+        {
+          "cardId": "lotus-petal",
+          "label": "hard-negative",
+          "expectedRank": 3,
+          "rationale": "Tapping adds mana, but sacrificing the artifact is part of the activation cost, making it a one-shot source rather than a reusable mana rock.",
+          "contrastAxes": [
+            "cost",
+            "timing"
+          ]
+        },
+        {
+          "cardId": "wayfarers-bauble",
+          "label": "hard-negative",
+          "expectedRank": 4,
+          "rationale": "Tapping and sacrificing it searches for a basic land that enters tapped; this is land ramp, not direct mana production by the artifact.",
+          "contrastAxes": [
+            "action",
+            "cost",
+            "zone",
+            "timing"
+          ]
+        }
+      ]
+    }
+  ],
+  "splits": [
+    {
+      "id": "development",
+      "meaning": "The original 9-case curated set used to establish the initial mechanical-ranking evaluation and family thresholds."
+    },
+    {
+      "id": "held-out",
+      "meaning": "Newly added cases using cards absent from the development set. Keep these cases separate when diagnosing generalization; do not use their outcomes to rewrite expected labels or recalibrate existing thresholds."
+    }
+  ]
+}

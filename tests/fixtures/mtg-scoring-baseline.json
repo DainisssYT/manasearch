@@ -1,0 +1,876 @@
+{
+  "schemaVersion": 2,
+  "title": "ManaSearch Balanced Scoring Baseline",
+  "baselinePurpose": "Measure mechanical, functional, and strategic-role similarity against manually labeled examples. Role-pair labels distinguish cards that share a deck job through different mechanics from superficial-wording and one-shot-effect negative controls. The strategic-role pair corpus has a frozen development split and a separate held-out split for library tutoring and protection.",
+  "curatedOn": "2026-11-30",
+  "candidateLabels": [
+    {
+      "id": "same-mechanic",
+      "description": "The candidate expresses the same primary rules mechanic, allowing wording and numeric differences."
+    },
+    {
+      "id": "same-role-different-mechanic",
+      "description": "The candidate can fill the same broad deck-building role through a materially different mechanic or outcome."
+    },
+    {
+      "id": "surface-similarity-only",
+      "description": "The candidate mainly shares superficial Oracle wording, card type, or creature stats without matching the requested mechanic or role."
+    },
+    {
+      "id": "poor-match",
+      "description": "The candidate should not be considered meaningfully similar for this scenario."
+    }
+  ],
+  "additionalCards": [
+    {
+      "id": "llanowar-elves",
+      "name": "Llanowar Elves",
+      "type_line": "Creature — Elf Druid",
+      "oracle_text": "{T}: Add {G}.",
+      "source_url": "https://mtg.wtf/card/m19/314/Llanowar-Elves",
+      "mana_cost": "{G}",
+      "cmc": 1,
+      "mana_value": 1,
+      "colors": [
+        "G"
+      ],
+      "color_identity": [
+        "G"
+      ],
+      "power": "1",
+      "toughness": "1",
+      "keywords": []
+    },
+    {
+      "id": "elvish-mystic",
+      "name": "Elvish Mystic",
+      "type_line": "Creature — Elf Druid",
+      "oracle_text": "{T}: Add {G}.",
+      "source_url": "https://mtg.wtf/card/m15/173/Elvish-Mystic",
+      "mana_cost": "{G}",
+      "cmc": 1,
+      "mana_value": 1,
+      "colors": [
+        "G"
+      ],
+      "color_identity": [
+        "G"
+      ],
+      "power": "1",
+      "toughness": "1",
+      "keywords": []
+    },
+    {
+      "id": "soul-warden",
+      "name": "Soul Warden",
+      "type_line": "Creature — Human Cleric",
+      "oracle_text": "Whenever another creature enters the battlefield, you gain 1 life.",
+      "source_url": "https://mtg.wtf/card/m10/34/Soul-Warden",
+      "mana_cost": "{W}",
+      "cmc": 1,
+      "mana_value": 1,
+      "colors": [
+        "W"
+      ],
+      "color_identity": [
+        "W"
+      ],
+      "power": "1",
+      "toughness": "1",
+      "keywords": []
+    },
+    {
+      "id": "path-to-exile",
+      "name": "Path to Exile",
+      "type_line": "Instant",
+      "oracle_text": "Exile target creature. Its controller may search their library for a basic land card, put that card onto the battlefield tapped, then shuffle.",
+      "source_url": "https://mtg.wtf/card/2xm/25/Path-to-Exile",
+      "mana_cost": "{W}",
+      "cmc": 1,
+      "mana_value": 1,
+      "colors": [
+        "W"
+      ],
+      "color_identity": [
+        "W"
+      ],
+      "keywords": []
+    },
+    {
+      "id": "cultivate",
+      "name": "Cultivate",
+      "type_line": "Sorcery",
+      "oracle_text": "Search your library for up to two basic land cards, reveal those cards, put one onto the battlefield tapped and the other into your hand, then shuffle.",
+      "source_url": "https://mtg.wtf/card/m21/177/Cultivate",
+      "mana_cost": "{2}{G}",
+      "cmc": 3,
+      "mana_value": 3,
+      "colors": [
+        "G"
+      ],
+      "color_identity": [
+        "G"
+      ],
+      "keywords": []
+    },
+    {
+      "id": "wild-growth",
+      "name": "Wild Growth",
+      "type_line": "Enchantment — Aura",
+      "oracle_text": "Enchant land. Whenever enchanted land is tapped for mana, its controller adds an additional {G}.",
+      "source_url": "https://mtg.wtf/card/9ed/271/Wild-Growth",
+      "mana_cost": "{G}",
+      "cmc": 1,
+      "mana_value": 1,
+      "colors": [
+        "G"
+      ],
+      "color_identity": [
+        "G"
+      ],
+      "keywords": []
+    },
+    {
+      "id": "psychic-corrosion",
+      "name": "Psychic Corrosion",
+      "type_line": "Enchantment",
+      "oracle_text": "Whenever you draw a card, each opponent mills two cards.",
+      "source_url": "https://mtg.wtf/card/m19/68/Psychic-Corrosion",
+      "mana_cost": "{2}{U}",
+      "cmc": 3,
+      "mana_value": 3,
+      "colors": [
+        "U"
+      ],
+      "color_identity": [
+        "U"
+      ],
+      "keywords": []
+    },
+    {
+      "id": "spawning-pit",
+      "name": "Spawning Pit",
+      "type_line": "Artifact",
+      "oracle_text": "Sacrifice a creature: Put a charge counter on Spawning Pit. {1}, Remove two charge counters from Spawning Pit: Create a 2/2 colorless Spawn artifact creature token.",
+      "source_url": "https://mtg.wtf/card/5dn/151/Spawning-Pit",
+      "mana_cost": "{2}",
+      "cmc": 2,
+      "mana_value": 2,
+      "colors": [],
+      "color_identity": [],
+      "keywords": []
+    },
+    {
+      "id": "demonic-tutor",
+      "name": "Demonic Tutor",
+      "type_line": "Sorcery",
+      "oracle_text": "Search your library for a card, put that card into your hand, then shuffle.",
+      "source_url": "https://mtg.wtf/card/cmm/150/Demonic-Tutor"
+    },
+    {
+      "id": "diabolic-tutor",
+      "name": "Diabolic Tutor",
+      "type_line": "Sorcery",
+      "oracle_text": "Search your library for a card, put that card into your hand, then shuffle.",
+      "source_url": "https://mtg.wtf/card/10e/135/Diabolic-Tutor"
+    },
+    {
+      "id": "mystical-tutor",
+      "name": "Mystical Tutor",
+      "type_line": "Instant",
+      "oracle_text": "Search your library for an instant or sorcery card, reveal it, then shuffle and put that card on top.",
+      "source_url": "https://mtg.wtf/card/dmr/289/Mystical-Tutor"
+    },
+    {
+      "id": "worldly-tutor",
+      "name": "Worldly Tutor",
+      "type_line": "Instant",
+      "oracle_text": "Search your library for a creature card, reveal it, then shuffle and put that card on top.",
+      "source_url": "https://mtg.wtf/card/dmr/185/Worldly-Tutor"
+    },
+    {
+      "id": "ponder",
+      "name": "Ponder",
+      "type_line": "Sorcery",
+      "oracle_text": "Look at the top three cards of your library, then put them back in any order. You may shuffle. Draw a card.",
+      "source_url": "https://mtg.wtf/card/sld/1783/Ponder"
+    },
+    {
+      "id": "impulse",
+      "name": "Impulse",
+      "type_line": "Instant",
+      "oracle_text": "Look at the top four cards of your library. Put one of them into your hand and the rest on the bottom of your library in any order.",
+      "source_url": "https://mtg.wtf/card/dmr/56/Impulse"
+    },
+    {
+      "id": "ancient-stirrings",
+      "name": "Ancient Stirrings",
+      "type_line": "Sorcery",
+      "oracle_text": "Look at the top five cards of your library. You may reveal a colorless card from among them and put it into your hand. Then put the rest on the bottom of your library in any order.",
+      "source_url": "https://mtg.wtf/card/a25/159/Ancient-Stirrings"
+    },
+    {
+      "id": "heroic-intervention",
+      "name": "Heroic Intervention",
+      "type_line": "Instant",
+      "oracle_text": "Permanents you control gain hexproof and indestructible until end of turn.",
+      "source_url": "https://mtg.wtf/card/aer/109/Heroic-Intervention"
+    },
+    {
+      "id": "teferis-protection",
+      "name": "Teferi's Protection",
+      "type_line": "Instant",
+      "oracle_text": "Until your next turn, your life total can't change and you gain protection from everything. All permanents you control phase out. Exile Teferi's Protection.",
+      "source_url": "https://mtg.wtf/card/c17/8/Teferis-Protection"
+    },
+    {
+      "id": "flawless-maneuver",
+      "name": "Flawless Maneuver",
+      "type_line": "Instant",
+      "oracle_text": "If you control a commander, you may cast this spell without paying its mana cost. Creatures you control gain indestructible until end of turn.",
+      "source_url": "https://mtg.wtf/card/cmm/692/Flawless-Maneuver"
+    },
+    {
+      "id": "selfless-spirit",
+      "name": "Selfless Spirit",
+      "type_line": "Creature — Spirit Cleric",
+      "oracle_text": "Flying\nSacrifice this creature: Creatures you control gain indestructible until end of turn.",
+      "source_url": "https://mtg.wtf/card/j22/239/Selfless-Spirit"
+    },
+    {
+      "id": "fog",
+      "name": "Fog",
+      "type_line": "Instant",
+      "oracle_text": "Prevent all combat damage that would be dealt this turn.",
+      "source_url": "https://mtg.wtf/card?q=%21Fog"
+    },
+    {
+      "id": "wrath-of-god",
+      "name": "Wrath of God",
+      "type_line": "Sorcery",
+      "oracle_text": "Destroy all creatures. They can't be regenerated.",
+      "source_url": "https://mtg.wtf/card/10e/57/Wrath-of-God"
+    },
+    {
+      "id": "settle-the-wreckage",
+      "name": "Settle the Wreckage",
+      "type_line": "Instant",
+      "oracle_text": "Exile all attacking creatures target player controls. That player may search their library for that many basic land cards, put those cards onto the battlefield tapped, then shuffle.",
+      "source_url": "https://mtg.wtf/card/xln/34/Settle-the-Wreckage"
+    }
+  ],
+  "rolePairs": [
+    {
+      "id": "mana-acceleration-llanowar-wild-growth",
+      "role": "mana-acceleration",
+      "sourceCardId": "llanowar-elves",
+      "candidateCardId": "wild-growth",
+      "label": "same-role",
+      "rationale": "Wild Growth improves a land's output through a recurring trigger rather than tapping as a mana creature.",
+      "split": "development"
+    },
+    {
+      "id": "mana-acceleration-llanowar-cultivate",
+      "role": "mana-acceleration",
+      "sourceCardId": "llanowar-elves",
+      "candidateCardId": "cultivate",
+      "label": "same-role",
+      "rationale": "Cultivate moves additional lands into play and advances available mana through a one-shot search.",
+      "split": "development"
+    },
+    {
+      "id": "mana-acceleration-llanowar-soul-warden",
+      "role": "mana-acceleration",
+      "sourceCardId": "llanowar-elves",
+      "candidateCardId": "soul-warden",
+      "label": "not-same-role",
+      "rationale": "Both are cheap 1/1 creatures, but Soul Warden gains life and does not accelerate mana.",
+      "split": "development"
+    },
+    {
+      "id": "mana-acceleration-sol-ring-archive",
+      "role": "mana-acceleration",
+      "sourceCardId": "sol-ring",
+      "candidateCardId": "alhammarrets-archive",
+      "label": "not-same-role",
+      "rationale": "Both are artifacts with replacement-style rules text, but the Archive modifies draw and life gain rather than producing mana.",
+      "split": "development"
+    },
+    {
+      "id": "repeatable-card-advantage-rhystic-arena",
+      "role": "repeatable-card-advantage",
+      "sourceCardId": "rhystic-study",
+      "candidateCardId": "phyrexian-arena",
+      "label": "same-role",
+      "rationale": "A spell-cast trigger and a recurring upkeep trigger both provide cards over multiple turns.",
+      "split": "development"
+    },
+    {
+      "id": "repeatable-card-advantage-rhystic-archive",
+      "role": "repeatable-card-advantage",
+      "sourceCardId": "rhystic-study",
+      "candidateCardId": "alhammarrets-archive",
+      "label": "same-role",
+      "rationale": "The Archive multiplies qualifying draws through a static replacement effect instead of creating its own draw trigger.",
+      "split": "development"
+    },
+    {
+      "id": "repeatable-card-advantage-rhystic-corrosion",
+      "role": "repeatable-card-advantage",
+      "sourceCardId": "rhystic-study",
+      "candidateCardId": "psychic-corrosion",
+      "label": "not-same-role",
+      "rationale": "Psychic Corrosion watches a draw event but mills opponents; it does not acquire cards for its controller.",
+      "split": "development"
+    },
+    {
+      "id": "repeatable-card-advantage-rhystic-bombardment",
+      "role": "repeatable-card-advantage",
+      "sourceCardId": "rhystic-study",
+      "candidateCardId": "goblin-bombardment",
+      "label": "not-same-role",
+      "rationale": "A repeatable sacrifice-to-damage outlet does not provide card advantage.",
+      "split": "development"
+    },
+    {
+      "id": "token-production-spawning-pit-raise-alarm",
+      "role": "token-production",
+      "sourceCardId": "spawning-pit",
+      "candidateCardId": "raise-the-alarm",
+      "label": "same-role",
+      "rationale": "Spawning Pit converts stored charge counters through a repeatable activation; Raise the Alarm creates tokens in a one-shot spell.",
+      "split": "development"
+    },
+    {
+      "id": "token-production-parallel-lives-raise-alarm",
+      "role": "token-production",
+      "sourceCardId": "parallel-lives",
+      "candidateCardId": "raise-the-alarm",
+      "label": "same-role",
+      "rationale": "A token multiplier and a direct token maker both increase the token board, though their mechanics differ.",
+      "split": "development"
+    },
+    {
+      "id": "token-production-raise-alarm-hardened-scales",
+      "role": "token-production",
+      "sourceCardId": "raise-the-alarm",
+      "candidateCardId": "hardened-scales",
+      "label": "not-same-role",
+      "rationale": "Both use replacement-effect/token vocabulary, but Hardened Scales modifies +1/+1 counters and creates no tokens.",
+      "split": "development"
+    },
+    {
+      "id": "token-production-raise-alarm-impact-tremors",
+      "role": "token-production",
+      "sourceCardId": "raise-the-alarm",
+      "candidateCardId": "impact-tremors",
+      "label": "not-same-role",
+      "rationale": "Impact Tremors rewards creature entry with damage; it does not create tokens.",
+      "split": "development"
+    },
+    {
+      "id": "sacrifice-outlet-ashnod-bombardment",
+      "role": "sacrifice-outlet",
+      "sourceCardId": "ashnods-altar",
+      "candidateCardId": "goblin-bombardment",
+      "label": "same-role",
+      "rationale": "Both repeatedly use sacrificing a creature as an activated cost, with mana versus damage as the payoff.",
+      "split": "development"
+    },
+    {
+      "id": "sacrifice-outlet-spawning-pit-ashnod",
+      "role": "sacrifice-outlet",
+      "sourceCardId": "spawning-pit",
+      "candidateCardId": "ashnods-altar",
+      "label": "same-role",
+      "rationale": "Both are permanent-based repeatable sacrifice outlets, but Spawning Pit stores counters while Ashnod's Altar makes mana.",
+      "split": "development"
+    },
+    {
+      "id": "sacrifice-outlet-ashnod-village-rites",
+      "role": "sacrifice-outlet",
+      "sourceCardId": "ashnods-altar",
+      "candidateCardId": "village-rites",
+      "label": "not-same-role",
+      "rationale": "Village Rites sacrifices a creature as a one-shot additional spell cost, not as a repeatable activated outlet.",
+      "split": "development"
+    },
+    {
+      "id": "sacrifice-outlet-spawning-pit-deadly-dispute",
+      "role": "sacrifice-outlet",
+      "sourceCardId": "spawning-pit",
+      "candidateCardId": "deadly-dispute",
+      "label": "not-same-role",
+      "rationale": "Deadly Dispute has a sacrifice additional cost, but resolves once as a spell rather than offering repeatable sacrifice utility.",
+      "split": "development"
+    },
+    {
+      "id": "mana-acceleration-signet-wild-growth",
+      "role": "mana-acceleration",
+      "sourceCardId": "arcane-signet",
+      "candidateCardId": "wild-growth",
+      "label": "same-role",
+      "rationale": "Arcane Signet taps for mana directly, while Wild Growth increases an enchanted land's mana output; both accelerate available mana through a repeatable permanent.",
+      "split": "development"
+    },
+    {
+      "id": "mana-acceleration-sol-ring-path-to-exile",
+      "role": "mana-acceleration",
+      "sourceCardId": "sol-ring",
+      "candidateCardId": "path-to-exile",
+      "label": "not-same-role",
+      "rationale": "Path to Exile searches the targeted creature's controller's library and gives that player a land; it does not accelerate the caster's mana.",
+      "split": "development"
+    },
+    {
+      "id": "repeatable-card-advantage-rhystic-skullclamp",
+      "role": "repeatable-card-advantage",
+      "sourceCardId": "rhystic-study",
+      "candidateCardId": "skullclamp",
+      "label": "same-role",
+      "rationale": "Rhystic Study draws from opponents casting spells, while Skullclamp draws when equipped creatures die; both provide recurring card acquisition through different event triggers.",
+      "split": "development"
+    },
+    {
+      "id": "repeatable-card-advantage-rhystic-chronicler",
+      "role": "repeatable-card-advantage",
+      "sourceCardId": "rhystic-study",
+      "candidateCardId": "chronicler-of-heroes",
+      "label": "not-same-role",
+      "rationale": "Chronicler of Heroes draws once on entering the battlefield if a creature has a +1/+1 counter; it is not a repeatable card-advantage engine.",
+      "split": "development"
+    },
+    {
+      "id": "token-production-spawning-pit-parallel-lives",
+      "role": "token-production",
+      "sourceCardId": "spawning-pit",
+      "candidateCardId": "parallel-lives",
+      "label": "same-role",
+      "rationale": "Spawning Pit converts sacrificed creatures and stored charge counters into tokens, while Parallel Lives multiplies token creation; both support growing the token board through different mechanics.",
+      "split": "development"
+    },
+    {
+      "id": "token-production-parallel-lives-vorinclex",
+      "role": "token-production",
+      "sourceCardId": "parallel-lives",
+      "candidateCardId": "vorinclex-monstrous-raider",
+      "label": "not-same-role",
+      "rationale": "Vorinclex doubles counters placed on permanents but does not create or multiply tokens; shared replacement-effect wording does not make it a token producer.",
+      "split": "development"
+    },
+    {
+      "id": "sacrifice-outlet-spawning-pit-bombardment",
+      "role": "sacrifice-outlet",
+      "sourceCardId": "spawning-pit",
+      "candidateCardId": "goblin-bombardment",
+      "label": "same-role",
+      "rationale": "Both are repeatable permanent-based sacrifice outlets; Spawning Pit stores charge counters and Goblin Bombardment converts sacrifices into damage.",
+      "split": "development"
+    },
+    {
+      "id": "sacrifice-outlet-ashnod-deadly-dispute",
+      "role": "sacrifice-outlet",
+      "sourceCardId": "ashnods-altar",
+      "candidateCardId": "deadly-dispute",
+      "label": "not-same-role",
+      "rationale": "Deadly Dispute sacrifices a creature or artifact once as an additional spell cost, rather than providing a repeatable activated outlet.",
+      "split": "development"
+    },
+    {
+      "id": "library-tutoring-demonic-diabolic",
+      "role": "library-tutoring",
+      "sourceCardId": "demonic-tutor",
+      "candidateCardId": "diabolic-tutor",
+      "label": "same-role",
+      "split": "held-out",
+      "rationale": "Searches the entire library for any card and puts it directly into hand, matching unrestricted tutoring without a new limitation."
+    },
+    {
+      "id": "library-tutoring-demonic-mystical",
+      "role": "library-tutoring",
+      "sourceCardId": "demonic-tutor",
+      "candidateCardId": "mystical-tutor",
+      "label": "same-role",
+      "split": "held-out",
+      "rationale": "Searches the library for a narrower spell class and places the chosen card on top, still tutoring a specific answer or combo piece."
+    },
+    {
+      "id": "library-tutoring-demonic-worldly",
+      "role": "library-tutoring",
+      "sourceCardId": "demonic-tutor",
+      "candidateCardId": "worldly-tutor",
+      "label": "same-role",
+      "split": "held-out",
+      "rationale": "Finds a creature from anywhere in the library and stacks it for the next draw, preserving the targeted card-finding role."
+    },
+    {
+      "id": "library-tutoring-demonic-ponder",
+      "role": "library-tutoring",
+      "sourceCardId": "demonic-tutor",
+      "candidateCardId": "ponder",
+      "label": "not-same-role",
+      "split": "held-out",
+      "rationale": "Only inspects and rearranges the top three cards before drawing; it cannot search the full library for a chosen card."
+    },
+    {
+      "id": "library-tutoring-demonic-impulse",
+      "role": "library-tutoring",
+      "sourceCardId": "demonic-tutor",
+      "candidateCardId": "impulse",
+      "label": "not-same-role",
+      "split": "held-out",
+      "rationale": "Selects from only the top four cards rather than finding a named card anywhere in the library."
+    },
+    {
+      "id": "library-tutoring-demonic-stirrings",
+      "role": "library-tutoring",
+      "sourceCardId": "demonic-tutor",
+      "candidateCardId": "ancient-stirrings",
+      "label": "not-same-role",
+      "split": "held-out",
+      "rationale": "Looks at five cards and can keep only a colorless one; this is narrow top-deck selection, not library tutoring."
+    },
+    {
+      "id": "protection-heroic-teferis",
+      "role": "protection",
+      "sourceCardId": "heroic-intervention",
+      "candidateCardId": "teferis-protection",
+      "label": "same-role",
+      "split": "held-out",
+      "rationale": "Phases out all your permanents for a turn, preserving the board through removal and most opposing interaction by a different mechanism."
+    },
+    {
+      "id": "protection-heroic-flawless",
+      "role": "protection",
+      "sourceCardId": "heroic-intervention",
+      "candidateCardId": "flawless-maneuver",
+      "label": "same-role",
+      "split": "held-out",
+      "rationale": "Gives your creatures indestructible for the turn, protecting the creature board from destroy effects and sweepers."
+    },
+    {
+      "id": "protection-heroic-selfless",
+      "role": "protection",
+      "sourceCardId": "heroic-intervention",
+      "candidateCardId": "selfless-spirit",
+      "label": "same-role",
+      "split": "held-out",
+      "rationale": "A reusable creature can be sacrificed to grant your creature team indestructible, providing board protection from a permanent."
+    },
+    {
+      "id": "protection-heroic-fog",
+      "role": "protection",
+      "sourceCardId": "heroic-intervention",
+      "candidateCardId": "fog",
+      "label": "not-same-role",
+      "split": "held-out",
+      "rationale": "Prevents combat damage only; it does not shield your permanents from targeted removal or noncombat board wipes."
+    },
+    {
+      "id": "protection-heroic-wrath",
+      "role": "protection",
+      "sourceCardId": "heroic-intervention",
+      "candidateCardId": "wrath-of-god",
+      "label": "not-same-role",
+      "split": "held-out",
+      "rationale": "Destroys all creatures, including your own, rather than preserving your board from an opposing answer."
+    },
+    {
+      "id": "protection-heroic-settle",
+      "role": "protection",
+      "sourceCardId": "heroic-intervention",
+      "candidateCardId": "settle-the-wreckage",
+      "label": "not-same-role",
+      "split": "held-out",
+      "rationale": "Exiles an opponent's attacking creatures to defend life total; it removes attackers instead of protecting permanents you control."
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "mana-rock",
+      "name": "Fast-mana artifact equivalence",
+      "sourceCardId": "sol-ring",
+      "intent": "mechanic-equivalence",
+      "queryGoal": "Find an artifact that taps to produce mana, preserving the mana-production mechanic.",
+      "candidates": [
+        {
+          "cardId": "thran-dynamo",
+          "label": "same-mechanic",
+          "rationale": "Taps to produce multiple colorless mana."
+        },
+        {
+          "cardId": "wild-growth",
+          "label": "same-role-different-mechanic",
+          "rationale": "Accelerates mana by improving a land's output instead of being a permanent tapped directly for mana."
+        },
+        {
+          "cardId": "alhammarrets-archive",
+          "label": "surface-similarity-only",
+          "rationale": "Shares the artifact type, but modifies card draw and life gain rather than producing mana."
+        },
+        {
+          "cardId": "swords-to-plowshares",
+          "label": "poor-match",
+          "rationale": "A targeted creature-removal spell with no mana-production relationship."
+        }
+      ],
+      "split": "development"
+    },
+    {
+      "id": "mana-dork",
+      "name": "One-mana creature ramp role",
+      "sourceCardId": "llanowar-elves",
+      "intent": "deck-role",
+      "queryGoal": "Find an early creature that serves as a repeatable mana source, not necessarily with identical mana output.",
+      "candidates": [
+        {
+          "cardId": "elvish-mystic",
+          "label": "same-mechanic",
+          "rationale": "Another one-mana Elf that taps for green mana."
+        },
+        {
+          "cardId": "wild-growth",
+          "label": "same-role-different-mechanic",
+          "rationale": "Accelerates mana by improving a land's output instead of being a permanent tapped directly for mana."
+        },
+        {
+          "cardId": "soul-warden",
+          "label": "surface-similarity-only",
+          "rationale": "A 1/1 one-mana creature, but its effect gains life rather than producing mana."
+        },
+        {
+          "cardId": "counterspell",
+          "label": "poor-match",
+          "rationale": "A two-mana instant that counters a spell."
+        }
+      ],
+      "split": "development"
+    },
+    {
+      "id": "card-advantage-engine",
+      "name": "Repeatable card-advantage engine",
+      "sourceCardId": "rhystic-study",
+      "intent": "deck-role",
+      "queryGoal": "Find a repeatable source of card advantage; the trigger may work differently.",
+      "candidates": [
+        {
+          "cardId": "beast-whisperer",
+          "label": "same-mechanic",
+          "rationale": "A repeatable triggered draw engine, with a different trigger event."
+        },
+        {
+          "cardId": "alhammarrets-archive",
+          "label": "same-role-different-mechanic",
+          "rationale": "A card-advantage multiplier that replaces qualifying draws with two cards rather than triggering its own draw."
+        },
+        {
+          "cardId": "psychic-corrosion",
+          "label": "surface-similarity-only",
+          "rationale": "Its trigger watches you draw cards but mills opponents; it does not draw cards itself."
+        },
+        {
+          "cardId": "goblin-bombardment",
+          "label": "poor-match",
+          "rationale": "A repeatable sacrifice-to-damage outlet, not a card-advantage engine."
+        }
+      ],
+      "split": "development"
+    },
+    {
+      "id": "creature-removal",
+      "name": "Targeted creature-removal role",
+      "sourceCardId": "swords-to-plowshares",
+      "intent": "deck-role",
+      "queryGoal": "Find efficient targeted creature removal; destroying rather than exiling may still fill the deck role.",
+      "candidates": [
+        {
+          "cardId": "path-to-exile",
+          "label": "same-mechanic",
+          "rationale": "Exiles a target creature with a different compensation effect."
+        },
+        {
+          "cardId": "go-for-the-throat",
+          "label": "same-role-different-mechanic",
+          "rationale": "Destroys a target creature subject to an artifact restriction."
+        },
+        {
+          "cardId": "counterspell",
+          "label": "surface-similarity-only",
+          "rationale": "Shares instant-speed targeting language, but targets a spell on the stack."
+        },
+        {
+          "cardId": "parallel-lives",
+          "label": "poor-match",
+          "rationale": "A token-replacement enchantment with no removal effect."
+        }
+      ],
+      "split": "development"
+    },
+    {
+      "id": "graveyard-recursion",
+      "name": "Creature-card recursion role",
+      "sourceCardId": "reanimate",
+      "intent": "deck-role",
+      "queryGoal": "Find ways to recover creature cards from the graveyard, while recording the distinction between battlefield and hand destinations.",
+      "candidates": [
+        {
+          "cardId": "animate-dead",
+          "label": "same-mechanic",
+          "rationale": "Returns a creature card from a graveyard to the battlefield using an Aura."
+        },
+        {
+          "cardId": "eternal-witness",
+          "label": "same-role-different-mechanic",
+          "rationale": "Recovers a card from the graveyard to hand rather than reanimating it."
+        },
+        {
+          "cardId": "gaea-s-blessing",
+          "label": "surface-similarity-only",
+          "rationale": "Mentions the graveyard, but shuffles cards into the library rather than returning a creature to play or hand."
+        },
+        {
+          "cardId": "sol-ring",
+          "label": "poor-match",
+          "rationale": "A mana-production artifact."
+        }
+      ],
+      "split": "development"
+    },
+    {
+      "id": "token-strategy",
+      "name": "Token-strategy support",
+      "sourceCardId": "parallel-lives",
+      "intent": "mechanic-equivalence",
+      "queryGoal": "Prefer a token-creation replacement effect; record other cards that support token strategies separately.",
+      "candidates": [
+        {
+          "cardId": "doubling-season",
+          "label": "same-mechanic",
+          "rationale": "A token-doubling replacement effect that additionally doubles counters."
+        },
+        {
+          "cardId": "raise-the-alarm",
+          "label": "same-role-different-mechanic",
+          "rationale": "Creates tokens directly, supporting the same go-wide deck plan without multiplying another effect."
+        },
+        {
+          "cardId": "hardened-scales",
+          "label": "surface-similarity-only",
+          "rationale": "Uses similar replacement-effect wording and counter references, but changes +1/+1 counters rather than token creation."
+        },
+        {
+          "cardId": "counterspell",
+          "label": "poor-match",
+          "rationale": "A spell-countering instant."
+        }
+      ],
+      "split": "development"
+    },
+    {
+      "id": "sacrifice-outlet",
+      "name": "Repeatable sacrifice-outlet role",
+      "sourceCardId": "ashnods-altar",
+      "intent": "mechanic-equivalence",
+      "queryGoal": "Find a repeatable creature-sacrifice outlet, while distinguishing the payoff from the cost structure.",
+      "candidates": [
+        {
+          "cardId": "phyrexian-altar",
+          "label": "same-mechanic",
+          "rationale": "Sacrifices a creature as an activation cost to produce mana."
+        },
+        {
+          "cardId": "spawning-pit",
+          "label": "same-role-different-mechanic",
+          "rationale": "A repeatable sacrifice outlet that stores charge counters and later converts them into creature tokens rather than mana."
+        },
+        {
+          "cardId": "village-rites",
+          "label": "surface-similarity-only",
+          "rationale": "Shares sacrifice wording but uses it as a one-shot spell cost to draw cards."
+        },
+        {
+          "cardId": "rhystic-study",
+          "label": "poor-match",
+          "rationale": "A repeatable card-draw enchantment."
+        }
+      ],
+      "split": "development"
+    },
+    {
+      "id": "spell-interaction",
+      "name": "Counterspell equivalence and interaction role",
+      "sourceCardId": "counterspell",
+      "intent": "mechanic-equivalence",
+      "queryGoal": "Prefer a spell-countering effect; distinguish broader interaction and superficial target wording.",
+      "candidates": [
+        {
+          "cardId": "negate",
+          "label": "same-mechanic",
+          "rationale": "Counters a noncreature spell, a restricted version of the same stack-interaction mechanic."
+        },
+        {
+          "cardId": "go-for-the-throat",
+          "label": "same-role-different-mechanic",
+          "rationale": "Answers an opponent's threat through creature removal rather than countering a spell."
+        },
+        {
+          "cardId": "swords-to-plowshares",
+          "label": "surface-similarity-only",
+          "rationale": "Shares instant and target phrasing but targets a creature permanent rather than a spell."
+        },
+        {
+          "cardId": "raise-the-alarm",
+          "label": "poor-match",
+          "rationale": "Creates creature tokens."
+        }
+      ],
+      "split": "development"
+    }
+  ],
+  "splits": [
+    {
+      "id": "development",
+      "meaning": "The original eight four-class scenarios and 24 strategic-role pairs covering mana acceleration, repeatable card advantage, token production, and sacrifice outlets. Keep these labels stable as the development reference set."
+    },
+    {
+      "id": "held-out",
+      "meaning": "New strategic-role pairs for library tutoring and protection, using card records not present in the development scenarios or role pairs. Evaluate separately; do not use these examples to rewrite development labels or thresholds."
+    }
+  ],
+  "rolePairLabels": [
+    {
+      "id": "same-role",
+      "meaning": "Positive alternative: the candidate serves the same deck job as the source, even if its rules implementation, target scope, or timing differs."
+    },
+    {
+      "id": "not-same-role",
+      "meaning": "Hard negative: the candidate may share surface wording or be broadly defensive/useful, but it does not perform the queried deck job."
+    }
+  ],
+  "strategicRoles": [
+    {
+      "id": "mana-acceleration",
+      "meaning": "Increase available mana or improve mana access."
+    },
+    {
+      "id": "repeatable-card-advantage",
+      "meaning": "Provide recurring access to additional cards or replace cards over multiple events/turns."
+    },
+    {
+      "id": "token-production",
+      "meaning": "Create or multiply tokens to build a token board."
+    },
+    {
+      "id": "sacrifice-outlet",
+      "meaning": "Provide a repeatable permanent-based way to sacrifice creatures or other permanents for an effect."
+    },
+    {
+      "id": "library-tutoring",
+      "meaning": "Search the library for a selected card, including restricted tutors and effects that place the found card on top."
+    },
+    {
+      "id": "protection",
+      "meaning": "Preserve permanents you control through targeted interaction or board-clearing effects, rather than only preventing combat damage or removing opposing threats."
+    }
+  ]
+}

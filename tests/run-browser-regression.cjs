@@ -10,6 +10,13 @@ const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 
 const root = path.resolve(__dirname, '..');
+const mechanicalBenchmarkFixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'mtg-mechanical-benchmark.json'), 'utf8'));
+const scoringBaselineFixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'mtg-scoring-baseline.json'), 'utf8'));
+const cardSelectionBenchmarkFixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'mtg-card-selection-benchmark.json'), 'utf8'));
+const scoringBaselineInput = {
+  ...scoringBaselineFixture,
+  cards: [...mechanicalBenchmarkFixture.cards, ...(scoringBaselineFixture.additionalCards || [])]
+};
 const mime = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8',
@@ -67,6 +74,7 @@ async function main() {
       typeof window.runManaSearchPerformanceSuite === 'function' &&
       typeof window.runManaSearchRealCardBenchmarkSuite === 'function' &&
       typeof window.runManaSearchRealCardBenchmark === 'function' &&
+      typeof window.runManaSearchScoringBaselineSuite === 'function' &&
       typeof window.runManaSearchIntentRegressionSuite === 'function' &&
       typeof window.runManaSearchLiveRetrievalRegressionSuite === 'function' &&
       typeof window.runLocalBenchmarkInApp === 'function' &&
@@ -765,6 +773,16 @@ async function main() {
         return { available: !!snapshot && typeof snapshot === 'object', serializable: JSON.stringify(snapshot).length > 0, hasPipelineFields: ['request', 'funnel', 'streams', 'streamFailures', 'candidates', 'filterRejections'].every(key => Object.prototype.hasOwnProperty.call(snapshot, key)), liveIntentAvailable: typeof window.ManaSearchDebug.getLiveIntent === 'function', functionalStreamFailureLabelsNormalize: window.ManaSearchDebug.normalizeRetrievalStreamDisplayLabel('Search F #3 (Functional Match)') === 'Functional Match' && window.ManaSearchDebug.normalizeRetrievalStreamDisplayLabel('Exact Phrase') === 'Exact Phrase' };
       })()
     }));
+    const scoringBaseline = await page.evaluate(input => {
+      return window.runManaSearchScoringBaselineSuite({
+        benchmark: input.baseline,
+        cardSelectionBenchmark: input.cardSelection,
+        log: false
+      });
+    }, { baseline: scoringBaselineInput, cardSelection: cardSelectionBenchmarkFixture });
+    if (!scoringBaseline?.pass) {
+      console.error('Balanced scoring baseline failed to execute:', JSON.stringify(scoringBaseline?.failures || []));
+    }
     // Exercise the real end-to-end local search path, not only isolated scorer helpers.
     // The 12 fixed cases use bundled cards.bin + semantic-index.bin and do not call Scryfall.
     const liveSearchEvaluation = await page.evaluate(async () => {
@@ -1016,6 +1034,43 @@ async function main() {
       console.error('Browser page errors:', pageErrors.join('\n'));
       suitePasses.push(false);
     }
+    const baselineSnapshot = {
+      schema: 'manasearch-scoring-baseline-snapshot-v2',
+      generatedAt: new Date().toISOString(),
+      sourceCommit: process.env.GITHUB_SHA || null,
+      appBuild: (fs.readFileSync(path.join(root, 'app.js'), 'utf8').match(/const MANASEARCH_APP_BUILD = '([^']+)'/) || [])[1] || null,
+      fixture: {
+        schemaVersion: scoringBaselineFixture.schemaVersion,
+        title: scoringBaselineFixture.title,
+        curatedOn: scoringBaselineFixture.curatedOn,
+        scenarioCount: scoringBaseline.scenarioCount,
+        candidateCount: scoringBaseline.candidateCount,
+        rolePairCount: scoringBaseline.rolePairCount
+      },
+      summary: scoringBaseline.summaryByLabel,
+      rolePairSummary: scoringBaseline.rolePairSummary,
+      rolePairResults: scoringBaseline.rolePairResults,
+      cardSelectionBenchmark: scoringBaseline.cardSelectionBenchmark,
+      intentSummary: scoringBaseline.intentSummary,
+      measurementChecks: scoringBaseline.measurementChecks,
+      labelCounts: scoringBaseline.labelCounts,
+      channels: scoringBaseline.channels,
+      cardProfiles: scoringBaseline.cardProfiles,
+      scenarios: scoringBaseline.scenarioResults,
+      failures: scoringBaseline.failures
+    };
+    const baselineOutputPath = path.join(__dirname, 'baselines', 'scoring-baseline-current.json');
+    fs.mkdirSync(path.dirname(baselineOutputPath), { recursive: true });
+    fs.writeFileSync(baselineOutputPath, JSON.stringify(baselineSnapshot, null, 2) + '\n', 'utf8');
+    console.log('Balanced scoring baseline:', JSON.stringify({
+      pass: scoringBaseline.pass,
+      scenarios: scoringBaseline.scenarioCount,
+      candidates: scoringBaseline.candidateCount,
+      labelCounts: scoringBaseline.labelCounts,
+      summaryByLabel: scoringBaseline.summaryByLabel,
+      output: baselineOutputPath
+    }));
+    suitePasses.push(scoringBaseline.pass === true);
     if (suitePasses.some(pass => !pass)) process.exitCode = 1;
   } finally {
     if (browser) await browser.close();

@@ -494,6 +494,118 @@ test('mana profile similarity weighs actual output, land baseline, color options
   assert.ok(sandbox.doubleLandVsRock > 0.8, `two-mana land should remain related to one-mana rock after baseline adjustment, got ${sandbox.doubleLandVsRock}`);
 });
 
+
+test('strategic-role evidence separates battlefield reanimation from hand recursion and unrelated interaction', () => {
+  const evidence = extractFunction('calculateStrategicRoleEvidenceSimilarity');
+  const scorer = extractFunction('calculateStrategicRoleScore');
+  const sandbox = {};
+  vm.runInNewContext(`
+    const STRATEGIC_ROLE_GROUPS = {
+      graveyard_recursion: 'graveyard_recursion', single_target_removal: 'targeted_removal',
+      counterspell: 'stack_interaction', tutor: 'tutor', protection: 'protection',
+      fast_mana: 'acceleration', land_ramp: 'acceleration'
+    };
+    const STRUCTURED_ROLE_SCORING_GROUPS = new Set([
+      'graveyard_recursion', 'targeted_removal', 'tutor', 'protection', 'acceleration'
+    ]);
+    function roleFingerprintSimilarity() { return 0; }
+    ${evidence}
+    ${scorer}
+    const makeRole = (role, group, evidence) => ({
+      role, group, score: 0.88, anchors: ['rules-supported role'],
+      evidence: {
+        actions: [], resources: [], timing: [], repeatability: [], costs: [], restrictions: [],
+        searchScopes: [], searchDestinations: [], protectionMethods: [], protectionScopes: [], protectionTargets: [],
+        interactionMethods: [], interactionScopes: [], interactionTargets: [], interactionOutcomes: [],
+        recursionSources: [], recursionDestinations: [], recursionObjects: [], recursionMethods: [],
+        ...evidence
+      }
+    });
+    const reanimate = makeRole('graveyard_recursion', 'graveyard_recursion', {
+      actions: ['reanimate'], resources: ['cards'], recursionSources: ['graveyard'],
+      recursionDestinations: ['battlefield'], recursionObjects: ['creature'],
+      recursionMethods: ['battlefield-reanimation'], repeatability: [{ group: 'single_use', kind: 'one_shot' }]
+    });
+    const battlefieldTwin = makeRole('graveyard_recursion', 'graveyard_recursion', {
+      actions: ['reanimate'], resources: ['cards'], recursionSources: ['graveyard'],
+      recursionDestinations: ['battlefield'], recursionObjects: ['creature'],
+      recursionMethods: ['battlefield-reanimation'], repeatability: [{ group: 'single_use', kind: 'one_shot' }]
+    });
+    const handRecovery = makeRole('graveyard_recursion', 'graveyard_recursion', {
+      actions: ['recursion'], resources: ['cards'], recursionSources: ['graveyard'],
+      recursionDestinations: ['hand'], recursionObjects: ['card'],
+      recursionMethods: ['hand-recursion'], repeatability: [{ group: 'single_use', kind: 'one_shot' }]
+    });
+    const removal = makeRole('single_target_removal', 'targeted_removal', {
+      actions: ['removal'], resources: ['permanents'], interactionMethods: ['exile'],
+      interactionScopes: ['single'], interactionTargets: ['creature'], interactionOutcomes: ['exile']
+    });
+    const destroyRemoval = makeRole('single_target_removal', 'targeted_removal', {
+      actions: ['removal'], resources: ['permanents'], interactionMethods: ['destroy'],
+      interactionScopes: ['single'], interactionTargets: ['creature'], interactionOutcomes: ['graveyard']
+    });
+    const counter = makeRole('counterspell', 'stack_interaction', {
+      actions: ['counter'], resources: ['spells'], interactionMethods: ['counter'],
+      interactionScopes: ['single'], interactionTargets: ['spell'], interactionOutcomes: ['stack']
+    });
+    const tutor = makeRole('tutor', 'tutor', {
+      actions: ['library_card_selection'], resources: ['cards'],
+      searchScopes: ['creature-card'], searchDestinations: ['hand']
+    });
+    const sameTutor = makeRole('tutor', 'tutor', {
+      actions: ['library_card_selection'], resources: ['cards'],
+      searchScopes: ['creature-card'], searchDestinations: ['hand']
+    });
+    const broadTutor = makeRole('tutor', 'tutor', {
+      actions: ['library_card_selection'], resources: ['cards'],
+      searchScopes: ['instant-card'], searchDestinations: ['battlefield']
+    });
+    const shield = makeRole('protection', 'protection', {
+      actions: ['protection_effect'], resources: ['permanents'],
+      protectionMethods: ['indestructible'], protectionScopes: ['board'], protectionTargets: ['creature']
+    });
+    const sameShield = makeRole('protection', 'protection', {
+      actions: ['protection_effect'], resources: ['permanents'],
+      protectionMethods: ['indestructible'], protectionScopes: ['board'], protectionTargets: ['creature']
+    });
+    const differentShield = makeRole('protection', 'protection', {
+      actions: ['protection_effect'], resources: ['permanents'],
+      protectionMethods: ['hexproof'], protectionScopes: ['single'], protectionTargets: ['creature']
+    });
+    const fastMana = makeRole('fast_mana', 'acceleration', {
+      actions: ['mana_ability'], resources: ['mana'],
+      repeatability: [{ group: 'repeatable_engine', kind: 'repeatable_activation' }],
+      costs: [{ kind: 'activation', parts: ['tap'] }]
+    });
+    const landRamp = makeRole('land_ramp', 'acceleration', {
+      actions: ['ramp_tutor'], resources: ['lands', 'mana'],
+      repeatability: [{ group: 'single_use', kind: 'one_shot' }], costs: []
+    });
+    this.result = {
+      reanimationTwin: calculateStrategicRoleScore([reanimate], [battlefieldTwin]),
+      handRecursion: calculateStrategicRoleScore([reanimate], [handRecovery]),
+      removalVsDestroy: calculateStrategicRoleScore([removal], [destroyRemoval]),
+      removalVsCounter: calculateStrategicRoleScore([removal], [counter]),
+      tutorSame: calculateStrategicRoleScore([tutor], [sameTutor]),
+      tutorMismatch: calculateStrategicRoleScore([tutor], [broadTutor]),
+      protectionSame: calculateStrategicRoleScore([shield], [sameShield]),
+      protectionMismatch: calculateStrategicRoleScore([shield], [differentShield]),
+      manaCrossMethod: calculateStrategicRoleScore([fastMana], [landRamp])
+    };
+  `, sandbox);
+  assert.ok(sandbox.result.reanimationTwin > sandbox.result.handRecursion + 0.05,
+    'graveyard-to-battlefield reanimation must outrank graveyard-to-hand recovery');
+  assert.ok(sandbox.result.removalVsDestroy > sandbox.result.removalVsCounter,
+    'destroy/exile removal may remain related, but stack interaction must not gain a removal-role score');
+  assert.equal(sandbox.result.removalVsCounter, 0);
+  assert.ok(sandbox.result.tutorSame > sandbox.result.tutorMismatch,
+    'tutor scope and destination must remain part of role similarity');
+  assert.ok(sandbox.result.protectionSame > sandbox.result.protectionMismatch,
+    'protection method and target scope must remain part of role similarity');
+  assert.ok(sandbox.result.manaCrossMethod > 0.45,
+    'mana creatures and land-ramp methods should retain a cross-method acceleration relationship');
+});
+
 const failed = cases.filter(c => !c.pass);
 for (const c of cases) console.log(`${c.pass ? 'PASS' : 'FAIL'} ${c.name}${c.error ? ` — ${c.error}` : ''}`);
 console.log(`\nCore mechanical unit checks: ${cases.length - failed.length}/${cases.length} passed.`);

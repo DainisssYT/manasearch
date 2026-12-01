@@ -37,6 +37,9 @@ jobs:
           node tests/run-static-regression.cjs
           node tests/run-core-unit-regression.cjs
           node tests/run-card-benchmark-data.cjs
+          node tests/run-scoring-baseline-data.cjs
+          node tests/validate-mechanical-ranking-benchmark.cjs
+          node tests/validate-card-selection-benchmark.cjs
 
       - name: Install Playwright
         run: npm install --no-save playwright@1.55.0
@@ -59,3 +62,25 @@ jobs:
 
       - name: Run production mechanical regression and performance suites
         run: node tests/run-browser-regression.cjs
+
+      - name: Evaluate mechanical ranking with production scorer
+        if: always()
+        run: node tests/run-mechanical-ranking-evaluator.cjs
+
+      - name: Upload mechanical ranking evaluation report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: manasearch-mechanical-ranking-${{ github.sha }}
+          path: tests/reports/mechanical-ranking-evaluation.json
+          if-no-files-found: warn
+          retention-days: 90
+
+      - name: Upload balanced scoring baseline snapshot
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: manasearch-scoring-baseline-${{ github.sha }}
+          path: tests/baselines/scoring-baseline-current.json
+          if-no-files-found: warn
+          retention-days: 90
