@@ -9562,12 +9562,12 @@ const STRATEGIC_ROLE_GROUPS = {
     sacrifice_outlet: 'sacrifice_outlet',
     tribal_anthem: 'tribal',
     anthem: 'combat_synergy',
-    board_wipe: 'interaction',
-    single_target_removal: 'interaction',
-    counterspell: 'interaction',
-    bounce: 'interaction',
-    burn: 'interaction',
-    graveyard_recursion: 'recursion',
+    board_wipe: 'mass_removal',
+    single_target_removal: 'targeted_removal',
+    counterspell: 'stack_interaction',
+    bounce: 'targeted_removal',
+    burn: 'damage_interaction',
+    graveyard_recursion: 'graveyard_recursion',
     tutor: 'tutor',
     discard_engine: 'disruption',
     mill_engine: 'disruption',
@@ -9981,6 +9981,61 @@ function strategicRoleAdd(out, role, score, anchors, confidenceBoost = 0) {
     }
 }
 
+
+// These descriptors preserve the rules outcome behind interaction and graveyard roles. In
+// particular, stack interaction is not permanent removal, and battlefield reanimation is not
+// interchangeable with returning a card to hand or library.
+function getStrategicInteractionDescriptor(parsedEffects) {
+    const methods = new Set(), scopes = new Set(), targets = new Set(), outcomes = new Set();
+    const methodByFunction = { removal: 'destroy', exile_removal: 'exile', bounce: 'bounce', tuck: 'tuck', counter: 'counter', direct_damage: 'damage' };
+    const outcomeByFunction = { removal: 'graveyard', exile_removal: 'exile', bounce: 'hand', tuck: 'library', counter: 'stack', direct_damage: 'damage' };
+    for (const effect of Array.isArray(parsedEffects) ? parsedEffects : []) {
+        if (!effect || effect.isCostEffect || effect.canonical?.params?.isCostEffect) continue;
+        const params = effect.canonical?.params || {};
+        const fn = effect.canonical?.function || effect.function || '';
+        const method = methodByFunction[fn];
+        if (!method) continue;
+        methods.add(method);
+        const target = params.targetProfile || effect.targetProfile || {};
+        const raw = String(effect.raw || effect.parentRuleText || '');
+        const targetKind = target.kind || (params.target === 'all' ? 'all' : null) ||
+            (/\b(?:destroy|exile)\s+(?:all|each)\b/i.test(raw) ? 'all' : null);
+        if (targetKind) scopes.add(['all', 'each'].includes(targetKind) ? 'mass' : 'single');
+        const targetScope = target.scope || params.controllerScope || effect.controllerScope || null;
+        if (targetScope) scopes.add(String(targetScope).toLowerCase());
+        const object = params.object || target.object || effect.object || null;
+        if (object) targets.add(String(object).toLowerCase());
+        outcomes.add(outcomeByFunction[fn]);
+    }
+    return { interactionMethods: [...methods].sort(), interactionScopes: [...scopes].sort(),
+        interactionTargets: [...targets].sort(), interactionOutcomes: [...outcomes].sort() };
+}
+function getStrategicRecursionDescriptor(parsedEffects) {
+    const sources = new Set(), destinations = new Set(), objects = new Set(), methods = new Set();
+    for (const effect of Array.isArray(parsedEffects) ? parsedEffects : []) {
+        if (!effect || effect.isCostEffect || effect.canonical?.params?.isCostEffect) continue;
+        const params = effect.canonical?.params || {};
+        const fn = effect.canonical?.function || effect.function || '';
+        if (!['reanimate', 'recursion'].includes(fn)) continue;
+        const raw = String(effect.raw || effect.parentRuleText || '');
+        const from = String(params.from || effect.from || (/\bfrom (?:your )?graveyard\b/i.test(raw) ? 'graveyard' : '')).toLowerCase();
+        const to = String(params.to || effect.to ||
+            (/\b(?:to|into) your hand\b/i.test(raw) ? 'hand' :
+             /\b(?:onto|to) the battlefield\b/i.test(raw) ? 'battlefield' :
+             /\binto your library\b/i.test(raw) ? 'library' : '')).toLowerCase();
+        const object = String(params.object || effect.object || (/\bcreature card\b/i.test(raw) ? 'creature' : 'card')).toLowerCase();
+        if (from) sources.add(from);
+        if (to) destinations.add(to);
+        if (object) objects.add(object);
+        if (to === 'battlefield') methods.add('battlefield-reanimation');
+        else if (to === 'hand') methods.add('hand-recursion');
+        else if (to === 'library') methods.add('library-recovery');
+        else methods.add(fn);
+    }
+    return { recursionSources: [...sources].sort(), recursionDestinations: [...destinations].sort(),
+        recursionObjects: [...objects].sort(), recursionMethods: [...methods].sort() };
+}
+
 // Strategic-role labels retain the evidence that supports them instead of collapsing a
 // card into a single opaque score. Their evidence feeds only the strategic-role channel and
 // never changes mechanical graph/function scoring.
@@ -10302,6 +10357,14 @@ function buildStrategicRoleEvidence(card, parsedEffects, role, anchors = []) {
         // Selection is synthesized from Oracle-level filtering evidence below. Do not borrow
         // card_draw, mill, or recursion parser atoms as evidence for this separate role.
         if (role === 'card_selection') return false;
+        if (role === 'single_target_removal') return ['removal', 'exile_removal'].includes(fn) &&
+            !/\b(?:destroy|exile)\s+(?:all|each)\s+(?:creatures?|permanents?|planeswalkers?|artifacts?|enchantments?)\b/i.test(raw);
+        if (role === 'board_wipe') return ['removal', 'exile_removal'].includes(fn) &&
+            /\b(?:destroy|exile)\s+(?:all|each)\s+(?:creatures?|permanents?|planeswalkers?|artifacts?|enchantments?)\b/i.test(raw);
+        if (role === 'bounce') return ['bounce', 'tuck'].includes(fn);
+        if (role === 'counterspell') return fn === 'counter';
+        if (role === 'burn') return fn === 'direct_damage';
+        if (role === 'graveyard_recursion') return ['reanimate', 'recursion'].includes(fn);
         if (role === 'land_ramp' || role === 'catch_up_ramp') return ['ramp_tutor', 'tutor'].includes(fn) || /\b(?:put|return)\b[^.]{0,100}\bland\b[^.]{0,100}\b(?:onto|to) the battlefield\b/i.test(raw);
         if (role === 'card_advantage_engine') return isDirectCardDrawOutcome(effect) || fn === 'card_draw' || /\b(?:draw|put|return)\b[^.;]{0,100}\b(?:card|cards|it|them)\b[^.;]{0,80}\b(?:into|to) your hand\b/i.test(raw);
         if (['token_engine', 'token_production', 'token_multiplier'].includes(role)) return ['token_creation', 'token_multiplier'].includes(fn) || /\bcreate\b[^.;]{0,100}\btoken(?:s)?\b/i.test(raw);
@@ -10309,10 +10372,16 @@ function buildStrategicRoleEvidence(card, parsedEffects, role, anchors = []) {
         return true;
     };
     const roleEffects = effects.filter(matchesRole);
-    const evidenceEffects = (role === 'tutor' || role === 'protection' || role === 'card_selection') ? roleEffects : (roleEffects.length ? roleEffects : effects);
+    const roleOwnsEvidence = ['tutor', 'protection', 'card_selection', 'single_target_removal', 'board_wipe', 'bounce',
+        'counterspell', 'burn', 'graveyard_recursion'].includes(role);
+    const evidenceEffects = roleOwnsEvidence ? roleEffects : (roleEffects.length ? roleEffects : effects);
     const tutorDescriptor = role === 'tutor' ? getStrategicTutorSearchDescriptor(card) : { searchScopes: [], searchDestinations: [] };
     const protectionDescriptor = role === 'protection' ? getStrategicProtectionDescriptor(card) : { methods: [], scopes: [], targets: [] };
     const selectionDescriptor = role === 'card_selection' ? getStrategicCardSelectionDescriptor(card) : { methods: [], scopes: [], operations: [], destinations: [], quantities: [], evidence: [] };
+    const interactionDescriptor = ['single_target_removal', 'board_wipe', 'bounce'].includes(role)
+        ? getStrategicInteractionDescriptor(roleEffects) : { interactionMethods: [], interactionScopes: [], interactionTargets: [], interactionOutcomes: [] };
+    const recursionDescriptor = role === 'graveyard_recursion'
+        ? getStrategicRecursionDescriptor(roleEffects) : { recursionSources: [], recursionDestinations: [], recursionObjects: [], recursionMethods: [] };
     const uniqueStrings = values => [...new Set(values.map(value => String(value || '').trim()).filter(Boolean))];
     const actions = uniqueStrings(evidenceEffects.flatMap(effect => [
         getFunction(effect), effect?.canonical?.params?.action, effect?.action
@@ -10442,6 +10511,8 @@ function buildStrategicRoleEvidence(card, parsedEffects, role, anchors = []) {
     if (costs.length) confidenceEvidence.push('costs');
     if (uniqueStrings(restrictions).length) confidenceEvidence.push('restrictions');
     if (selectionDescriptor.methods.length) confidenceEvidence.push('selection');
+    if (interactionDescriptor.interactionMethods.length) confidenceEvidence.push('interaction');
+    if (recursionDescriptor.recursionMethods.length) confidenceEvidence.push('recursion');
     const parseConfidence = repeatability.length
         ? repeatability.reduce((sum, item) => sum + (Number(item.confidence) || 0.55), 0) / repeatability.length
         : 0.55;
@@ -10466,6 +10537,8 @@ function buildStrategicRoleEvidence(card, parsedEffects, role, anchors = []) {
         selectionDestinations: selectionDescriptor.destinations,
         selectionQuantities: selectionDescriptor.quantities,
         selectionEvidence: selectionDescriptor.evidence,
+        ...interactionDescriptor,
+        ...recursionDescriptor,
         confidence,
         confidenceEvidence,
         effectCount: role === 'card_selection' ? selectionDescriptor.evidence.length : evidenceEffects.length
@@ -10734,7 +10807,8 @@ function inferStrategicRoleProfile(card, parsedEffects = [], intentText = '') {
 // negative pairs. Other role families retain the prior formula until they have equivalent
 // benchmark coverage, preventing a new generic role lift from displacing exact mechanic matches.
 const STRUCTURED_ROLE_SCORING_GROUPS = new Set([
-    'acceleration', 'card_advantage', 'tokens', 'sacrifice_outlet', 'tutor', 'protection', 'selection'
+    'acceleration', 'card_advantage', 'tokens', 'sacrifice_outlet', 'tutor', 'protection', 'selection',
+    'targeted_removal', 'graveyard_recursion'
 ]);
 
 // Compare the evidence supporting a shared deck role without borrowing the mechanical score.
@@ -10767,6 +10841,9 @@ function calculateStrategicRoleEvidenceSimilarity(sourceRole, candidateRole) {
         const actions = Array.isArray(evidence?.actions) ? evidence.actions.filter(Boolean) : [];
         if (!actions.length) return [];
         // These are deck-job equivalences, not claims that the underlying rules text is the same.
+        if (group === 'targeted_removal') return ['targeted_permanent_removal'];
+        if (group === 'mass_removal') return ['mass_permanent_removal'];
+        if (group === 'graveyard_recursion') return ['graveyard_recovery'];
         if (group === 'acceleration') return ['mana_acceleration'];
         if (group === 'tokens') return ['token_board_development'];
         if (group === 'card_advantage') return ['card_acquisition'];
@@ -10904,6 +10981,33 @@ function calculateStrategicRoleEvidenceSimilarity(sourceRole, candidateRole) {
             [diceSimilarity(restrictions(sourceEvidence), restrictions(candidateEvidence)), 0.01]
         ];
         return Math.max(0, Math.min(1, protectionFacets.reduce((sum, [score, weight]) => sum + score * weight, 0)));
+    }
+    if (sharedGroup === 'targeted_removal') {
+        const interactionFacets = [
+            [diceSimilarity(resources(sourceEvidence), resources(candidateEvidence)), 0.10],
+            [diceSimilarity(roleActions(sourceEvidence, sourceRole?.role, sharedGroup), roleActions(candidateEvidence, candidateRole?.role, sharedGroup)), 0.12],
+            [diceSimilarity(sourceEvidence.interactionMethods, candidateEvidence.interactionMethods), 0.24],
+            [diceSimilarity(sourceEvidence.interactionScopes, candidateEvidence.interactionScopes), 0.14],
+            [diceSimilarity(sourceEvidence.interactionTargets, candidateEvidence.interactionTargets), 0.22],
+            [diceSimilarity(sourceEvidence.interactionOutcomes, candidateEvidence.interactionOutcomes), 0.12],
+            [diceSimilarity(repeatabilityGroups(sourceEvidence), repeatabilityGroups(candidateEvidence)), 0.02],
+            [diceSimilarity(restrictions(sourceEvidence), restrictions(candidateEvidence)), 0.04]
+        ];
+        return Math.max(0, Math.min(1, interactionFacets.reduce((sum, [score, weight]) => sum + score * weight, 0)));
+    }
+    if (sharedGroup === 'graveyard_recursion') {
+        const recursionFacets = [
+            [diceSimilarity(resources(sourceEvidence), resources(candidateEvidence)), 0.08],
+            [diceSimilarity(roleActions(sourceEvidence, sourceRole?.role, sharedGroup), roleActions(candidateEvidence, candidateRole?.role, sharedGroup)), 0.10],
+            [diceSimilarity(sourceEvidence.recursionSources, candidateEvidence.recursionSources), 0.16],
+            [diceSimilarity(sourceEvidence.recursionDestinations, candidateEvidence.recursionDestinations), 0.28],
+            [diceSimilarity(sourceEvidence.recursionObjects, candidateEvidence.recursionObjects), 0.18],
+            [diceSimilarity(sourceEvidence.recursionMethods, candidateEvidence.recursionMethods), 0.12],
+            [diceSimilarity(repeatabilityGroups(sourceEvidence), repeatabilityGroups(candidateEvidence)), 0.04],
+            [diceSimilarity(repeatabilityKinds(sourceEvidence), repeatabilityKinds(candidateEvidence)), 0.02],
+            [diceSimilarity(activationCostParts(sourceEvidence), activationCostParts(candidateEvidence)), 0.02]
+        ];
+        return Math.max(0, Math.min(1, recursionFacets.reduce((sum, [score, weight]) => sum + score * weight, 0)));
     }
     if (sharedGroup === 'selection') {
         // Compare filtering methods and the zones/operations involved, not draw, mill,
@@ -17982,7 +18086,9 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, cardSelectionBenc
     const vorinclex = getProfile('vorinclex-monstrous-raider');
     const hasRole = (entry, role) => entry.roleProfile.some(item => item.role === role);
     const evidenceKeys = ['actions', 'resources', 'timing', 'repeatability', 'costs', 'restrictions',
-        'searchScopes', 'searchDestinations', 'protectionMethods', 'protectionScopes', 'protectionTargets'];
+        'searchScopes', 'searchDestinations', 'protectionMethods', 'protectionScopes', 'protectionTargets',
+        'interactionMethods', 'interactionScopes', 'interactionTargets', 'interactionOutcomes',
+        'recursionSources', 'recursionDestinations', 'recursionObjects', 'recursionMethods'];
     const allRoleEvidenceStructured = [wildGrowth, arcaneSignet, cultivate, raiseAlarm, spawningPit, villageRites, parallelLives, vorinclex, rhystic].every(entry =>
         entry.roleProfile.every(role =>
             Number.isFinite(Number(role.confidence)) &&
@@ -18259,6 +18365,35 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, cardSelectionBenc
             soulWardenStrategicRole: statDecoy?.scores?.strategicRole ?? null,
             soulWardenCreatureStats: statDecoy?.scores?.creatureStats ?? null
         }
+    });
+
+    const removalRoleCase = caseResults.find(test => test.id === 'creature-removal');
+    const removalRoleScoreFor = name => Number(removalRoleCase?.candidates.find(candidate =>
+        String(candidate.card || '').toLowerCase() === name
+    )?.scores?.strategicRole ?? 0);
+    const pathToExileRoleScore = removalRoleScoreFor('path to exile');
+    const goForTheThroatRoleScore = removalRoleScoreFor('go for the throat');
+    const counterspellRemovalRoleScore = removalRoleScoreFor('counterspell');
+    measurementChecks.push({
+        id: 'targeted-removal-role-evidence-rejects-stack-interaction',
+        pass: pathToExileRoleScore > goForTheThroatRoleScore &&
+            goForTheThroatRoleScore > counterspellRemovalRoleScore &&
+            counterspellRemovalRoleScore === 0,
+        observed: { pathToExile: round(pathToExileRoleScore), goForTheThroat: round(goForTheThroatRoleScore),
+            counterspell: round(counterspellRemovalRoleScore) }
+    });
+
+    const recursionRoleCase = caseResults.find(test => test.id === 'graveyard-recursion');
+    const recursionRoleScoreFor = name => Number(recursionRoleCase?.candidates.find(candidate =>
+        String(candidate.card || '').toLowerCase() === name
+    )?.scores?.strategicRole ?? 0);
+    const animateDeadRoleScore = recursionRoleScoreFor('animate dead');
+    const eternalWitnessRoleScore = recursionRoleScoreFor('eternal witness');
+    measurementChecks.push({
+        id: 'graveyard-role-evidence-prefers-battlefield-reanimation-to-hand-recursion',
+        pass: animateDeadRoleScore > eternalWitnessRoleScore + 0.05,
+        observed: { animateDead: round(animateDeadRoleScore), eternalWitness: round(eternalWitnessRoleScore),
+            margin: round(animateDeadRoleScore - eternalWitnessRoleScore) }
     });
 
     const incorrectlyRankedZeroEvidence = caseResults.flatMap(test => test.candidates.flatMap(candidate =>
