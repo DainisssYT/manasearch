@@ -263,9 +263,9 @@ async function main() {
             score: finiteScoreValue(role.score),
             anchors: Array.isArray(role.anchors) ? role.anchors : []
           })),
-          roleFingerprint: score._strategicRoleFingerprint || null,
-          sourceEffectTrace: effectTrace(score._mechanicalReferenceEffects),
-          candidateEffectTrace: effectTrace(score._parsedEffects),
+          roleFingerprint: score.roleFingerprint || score._strategicRoleFingerprint || null,
+          sourceEffectTrace: effectTrace(score.sourceEffectTrace || score._mechanicalReferenceEffects),
+          candidateEffectTrace: effectTrace(score.candidateEffectTrace || score._parsedEffects),
           mechanicalBreakdown: {
             rawScore: finiteScoreValue(breakdown.rawScore),
             structuralScore: finiteScoreValue(breakdown.structuralScore),

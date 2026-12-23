@@ -1,6 +1,6 @@
-/* ManaSearch build 20261223-2115 */
+/* ManaSearch build 20261223-2135 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261223-2115';
+const MANASEARCH_APP_BUILD = '20261223-2135';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -2109,6 +2109,55 @@ const BENCHMARK_HISTORY_KEY = 'manamatch_benchmark_last_run';
  */
 function createBenchmarkScoreSnapshot(card) {
     if (!card || typeof card === 'string') return null;
+    const compactEffectTrace = effects => (Array.isArray(effects) ? effects : []).slice(0, 16).map(effect => {
+        const canonical = effect?.canonical || {};
+        const params = canonical.params || {};
+        const repeatability = effect?.repeatabilityProfile || params.repeatabilityProfile || null;
+        const activation = effect?.activationCost || params.activationCost || null;
+        return {
+            function: canonical.function || effect?.function || null,
+            action: effect?.action || params.action || null,
+            raw: effect?.raw || params.raw || null,
+            parentRuleText: effect?.parentRuleText || null,
+            contextClause: effect?.contextClause || null,
+            triggerConditionText: effect?.triggerConditionText || null,
+            triggerProfile: effect?.triggerProfile || params.triggerProfile || null,
+            repeatabilityProfile: repeatability ? {
+                kind: repeatability.kind || null,
+                group: repeatability.group || null,
+                cardLevelGroup: repeatability.cardLevelGroup || null,
+                confidence: Number.isFinite(Number(repeatability.confidence)) ? Number(repeatability.confidence) : null,
+                timingText: repeatability.timingText || null,
+                eventText: repeatability.eventText || null,
+                context: repeatability.context || null
+            } : null,
+            importance: Number.isFinite(Number(effect?.importance)) ? Number(effect.importance) : null,
+            isPrimary: effect?.isPrimary === true,
+            isCostEffect: effect?.isCostEffect === true || params.isCostEffect === true,
+            isStatic: effect?.isStatic === true || params.isStatic === true,
+            activationCost: activation ? {
+                raw: activation.raw || null,
+                parts: Array.isArray(activation.parts) ? activation.parts.slice(0, 12) : [],
+                manaMin: activation.manaMin ?? null,
+                manaMax: activation.manaMax ?? null
+            } : null,
+            restriction: effect?.restriction || params.restriction || null,
+            condition: effect?.condition || params.condition || null,
+            quantity: effect?.quantity ?? params.quantity ?? null,
+            amount: effect?.amount ?? params.amount ?? null,
+            manaOutputAmount: effect?.manaOutputAmount ?? params.manaOutputAmount ?? null,
+            manaNetAmount: effect?.manaNetAmount ?? params.manaNetAmount ?? null,
+            object: effect?.object || params.object || null,
+            from: effect?.from || params.from || null,
+            to: effect?.to || params.to || null
+        };
+    });
+    const roleProfile = Array.isArray(card.roleProfile) ? card.roleProfile.map(role => ({
+        role: role?.role || null,
+        group: role?.group || null,
+        score: role?.score ?? null,
+        anchors: Array.isArray(role?.anchors) ? role.anchors.slice(0, 12) : []
+    })) : [];
     return {
         mechanicalScore: card.mechanicalScore ?? null,
         contextScore: card.contextScore ?? null,
@@ -2119,6 +2168,10 @@ function createBenchmarkScoreSnapshot(card) {
         exactnessScore: card.exactnessScore ?? null,
         categoryScore: card.categoryScore ?? null,
         roleScore: card.roleScore ?? null,
+        roleProfile,
+        roleFingerprint: card._strategicRoleFingerprint ?? null,
+        sourceEffectTrace: compactEffectTrace(card._mechanicalReferenceEffects),
+        candidateEffectTrace: compactEffectTrace(card._parsedEffects),
         highlightIntentScore: card.highlightIntentScore ?? null,
         functionalSimilarityScore: card.functionalSimilarityScore ?? null,
         effectCoverageScore: card.effectCoverageScore ?? null,
@@ -2132,7 +2185,22 @@ function createBenchmarkScoreSnapshot(card) {
         similarityBeforeCadenceAdjustment: card.similarityBeforeCadenceAdjustment ?? card.preCadenceSimilarityScore ?? null,
         calibratedBlendScore: card.calibratedBlendScore ?? null,
         mechanicalConfidence: card.mechanicalConfidence ?? null,
-        mechanicalBreakdown: card.mechanicalBreakdown ? { relationshipMismatch: card.mechanicalBreakdown.relationshipMismatch ?? null } : null,
+        mechanicalBreakdown: card.mechanicalBreakdown ? {
+            score: card.mechanicalBreakdown.score ?? null,
+            rawScore: card.mechanicalBreakdown.rawScore ?? null,
+            structuralScore: card.mechanicalBreakdown.structuralScore ?? null,
+            graphScore: card.mechanicalBreakdown.graphScore ?? null,
+            graphSourceCoverage: card.mechanicalBreakdown.graphSourceCoverage ?? null,
+            graphCandidateCoverage: card.mechanicalBreakdown.graphCandidateCoverage ?? null,
+            graphBalancedCoverage: card.mechanicalBreakdown.graphBalancedCoverage ?? null,
+            repeatabilityMismatch: card.mechanicalBreakdown.repeatabilityMismatch ?? null,
+            repeatabilityFactor: card.mechanicalBreakdown.repeatabilityFactor ?? null,
+            relationshipMismatch: card.mechanicalBreakdown.relationshipMismatch ?? null,
+            relationshipFactor: card.mechanicalBreakdown.relationshipFactor ?? null,
+            graphContradiction: card.mechanicalBreakdown.graphContradiction ?? null,
+            graphMatches: Array.isArray(card.mechanicalBreakdown.graphMatches) ? card.mechanicalBreakdown.graphMatches.slice(0, 16) : [],
+            explicitContrast: card.mechanicalBreakdown.explicitContrast ?? null
+        } : null,
         evidenceGate: card.evidenceGate ?? card.rankingEvidence?.evidenceGate ?? null,
         strategicRoleAnchored: card.strategicRoleAnchored ?? card.rankingEvidence?.strategicRoleAnchored ?? null,
         rankingEvidence: card.rankingEvidence ? {
@@ -2147,6 +2215,7 @@ function createBenchmarkScoreSnapshot(card) {
         rankingIntent: card.rankingIntent ?? card._rankingIntent?.kind ?? null,
         rankingIntentRole: card.rankingEvidence?.rankingIntentRole ?? card._rankingIntent?.role ?? null,
         rankingIntentConfidence: card.rankingIntentConfidence ?? card._rankingIntent?.confidence ?? null,
+        acquisitionCadenceMismatch: card.acquisitionCadenceMismatch ?? null,
         acquisitionCadenceRankFactor: card.acquisitionCadenceRankFactor ?? null,
         relevanceEvidenceScore: card.relevanceEvidenceScore ?? null,
         coreEvidenceScore: card.coreEvidenceScore ?? null,
