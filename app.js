@@ -1,6 +1,6 @@
-/* ManaSearch build 20261223-2245 */
+/* ManaSearch build 20261223-2255 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261223-2245';
+const MANASEARCH_APP_BUILD = '20261223-2255';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -31496,9 +31496,16 @@ function runManaSearchIntentRegressionSuite() {
         // A selected effect should be compared against the candidate's matching abilities without
         // treating its unselected printed abilities as failed source-effect coverage.
         const solRingFocusEffects = parseMTGEffect(solRingMana.oracle_text, solRingMana);
-        const manaVaultFocusEffects = parseMTGEffect(manaVault.oracle_text, manaVault);
-        const solRingFocusProfile = buildUniversalMechanicProfile(solRingMana, solRingMana.oracle_text, solRingFocusEffects);
-        const manaVaultFocusProfile = buildUniversalMechanicProfile(manaVault, manaVault.oracle_text, manaVaultFocusEffects);
+        // Use the full Oracle text here: the short Mana Vault fixture above is retained only for
+        // the Exact-vs-Flexible output-amount test, while this comparison must exercise unrelated
+        // untap and upkeep abilities that should not reduce a highlighted mana-ability match.
+        const manaVaultFullCard = {
+            name: 'Mana Vault', type_line: 'Artifact',
+            oracle_text: '{T}: Add {C}{C}{C}. Mana Vault doesn\'t untap during your untap step. At the beginning of your upkeep, you may pay {4}. If you do, untap Mana Vault. At the beginning of your draw step, if Mana Vault is tapped, it deals 1 damage to you.'
+        };
+        const manaVaultFocusEffects = parseMTGEffect(manaVaultFullCard.oracle_text, manaVaultFullCard);
+        const solRingFocusProfile = buildUniversalMechanicProfile(solRingMana, solRingMana.oracle_text, solRingFocusEffects.length ? solRingFocusEffects.slice(0, 1) : solRingFocusEffects);
+        const manaVaultFocusProfile = buildUniversalMechanicProfile(manaVaultFullCard, manaVaultFullCard.oracle_text, manaVaultFocusEffects);
         const fullManaComparison = calculateMechanicalSimilarityDetailed(
             solRingFocusEffects, manaVaultFocusEffects, solRingFocusProfile, manaVaultFocusProfile
         );
