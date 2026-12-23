@@ -184,6 +184,48 @@ async function main() {
           : (Number(score.similarityScore) || 0);
         const breakdown = score.mechanicalBreakdown || {};
         const evidence = score.rankingEvidence || {};
+        const effectTrace = effects => (Array.isArray(effects) ? effects : []).map(effect => {
+          const canonical = effect?.canonical || {};
+          const params = canonical.params || {};
+          const repeatability = effect?.repeatabilityProfile || params.repeatabilityProfile || null;
+          const activation = effect?.activationCost || params.activationCost || null;
+          return {
+            function: canonical.function || effect?.function || null,
+            action: effect?.action || params.action || null,
+            raw: effect?.raw || params.raw || null,
+            parentRuleText: effect?.parentRuleText || null,
+            contextClause: effect?.contextClause || null,
+            triggerConditionText: effect?.triggerConditionText || null,
+            triggerProfile: effect?.triggerProfile || params.triggerProfile || null,
+            repeatabilityProfile: repeatability ? {
+              kind: repeatability.kind || null,
+              group: repeatability.group || null,
+              cardLevelGroup: repeatability.cardLevelGroup || null,
+              confidence: finiteScoreValue(repeatability.confidence),
+              timingText: repeatability.timingText || null,
+              eventText: repeatability.eventText || null,
+              context: repeatability.context || null
+            } : null,
+            importance: finiteScoreValue(effect?.importance),
+            isPrimary: effect?.isPrimary === true,
+            isCostEffect: effect?.isCostEffect === true || params.isCostEffect === true,
+            isStatic: effect?.isStatic === true || params.isStatic === true,
+            activationCost: activation ? {
+              raw: activation.raw || null,
+              parts: Array.isArray(activation.parts) ? activation.parts : [],
+              manaMin: finiteScoreValue(activation.manaMin),
+              manaMax: finiteScoreValue(activation.manaMax)
+            } : null,
+            restriction: effect?.restriction || params.restriction || null,
+            condition: effect?.condition || params.condition || null,
+            quantity: finiteScoreValue(effect?.quantity ?? params.quantity),
+            manaOutputAmount: finiteScoreValue(effect?.manaOutputAmount ?? params.manaOutputAmount),
+            manaNetAmount: finiteScoreValue(effect?.manaNetAmount ?? params.manaNetAmount),
+            object: effect?.object || params.object || null,
+            from: effect?.from || params.from || null,
+            to: effect?.to || params.to || null
+          };
+        });
         return {
           overallSortScore: tier === null ? null : rawOverall - (tierPenalties[tier] ?? 0.045),
           unclampedSimilarityScore: finiteScoreValue(score.unclampedSimilarityScore),
@@ -215,8 +257,18 @@ async function main() {
           primaryEffectMatchScore: finiteScoreValue(score.primaryEffectMatchScore),
           mechanicalConfidence: finiteScoreValue(score.mechanicalConfidence),
           relationshipMismatch: finiteScoreValue(breakdown.relationshipMismatch ?? score.relationshipMismatch),
+          strategicRoleAnchored: score.strategicRoleAnchored === true,
+          roleProfile: (Array.isArray(score.roleProfile) ? score.roleProfile : []).map(role => ({
+            role: role.role || null,
+            score: finiteScoreValue(role.score),
+            anchors: Array.isArray(role.anchors) ? role.anchors : []
+          })),
+          roleFingerprint: score._strategicRoleFingerprint || null,
+          sourceEffectTrace: effectTrace(score._mechanicalReferenceEffects),
+          candidateEffectTrace: effectTrace(score._parsedEffects),
           mechanicalBreakdown: {
             rawScore: finiteScoreValue(breakdown.rawScore),
+            structuralScore: finiteScoreValue(breakdown.structuralScore),
             graphScore: finiteScoreValue(breakdown.graphScore),
             graphSourceCoverage: finiteScoreValue(breakdown.graphSourceCoverage),
             graphCandidateCoverage: finiteScoreValue(breakdown.graphCandidateCoverage),
@@ -224,6 +276,13 @@ async function main() {
             repeatabilityMismatch: finiteScoreValue(breakdown.repeatabilityMismatch),
             relationshipMismatch: finiteScoreValue(breakdown.relationshipMismatch),
             graphContradiction: finiteScoreValue(breakdown.graphContradiction),
+            graphMatches: Array.isArray(breakdown.graphMatches) ? breakdown.graphMatches.map(match => ({
+              sourceIndex: match.i,
+              candidateIndex: match.j,
+              score: finiteScoreValue(match.score),
+              contradiction: finiteScoreValue(match.contradiction),
+              breakdown: match.breakdown || null
+            })) : [],
             explicitContrast: breakdown.explicitContrast || null
           },
           rankingEvidence: {
