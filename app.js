@@ -1,6 +1,6 @@
-/* ManaSearch build 20261223-2220 */
+/* ManaSearch build 20261223-2245 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261223-2220';
+const MANASEARCH_APP_BUILD = '20261223-2245';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -13085,7 +13085,7 @@ function calculateCandidateMechanicalExcess(parsedSource, parsedCandidate, pairW
  * those distinctions separate from the legacy mechanicalScore so the existing score presentation
  * remains stable while the final ordering gets better evidence.
  */
-function calculateEffectCoverageProfile(parsedSource, parsedCandidate, pairWorkspace = null) {
+function calculateEffectCoverageProfile(parsedSource, parsedCandidate, pairWorkspace = null, comparisonOptions = {}) {
     const source = (parsedSource || []).filter(e => e?.canonical);
     const candidate = (parsedCandidate || []).filter(e => e?.canonical);
     if (!source.length || !candidate.length) {
@@ -13241,7 +13241,12 @@ function calculateEffectCoverageProfile(parsedSource, parsedCandidate, pairWorks
     let candidateMatchedWeight = 0;
     for (const [, j, pair] of assignment.matches) candidateMatchedWeight += candidateWeights[j] * pair;
     const candidateCoverage = Math.max(0, Math.min(1, candidateMatchedWeight / candidateWeight));
-    const balancedCoverage = Math.sqrt(sourceCoverage * candidateCoverage);
+    // With a real effect highlight, candidate-only abilities outside the selected source intent
+    // must not lower coverage. Keep the actual candidateCoverage for diagnostics, while the
+    // balanced scoring channel becomes source-anchored and still penalizes unmatched source effects.
+    const balancedCoverage = comparisonOptions?.sourceFocused === true
+        ? sourceCoverage
+        : Math.sqrt(sourceCoverage * candidateCoverage);
 
     let primaryMatch = 0;
     const sourcePrimaryIndex = source.findIndex(e => e.isPrimary);
@@ -16584,7 +16589,76 @@ function calculatePrimaryEffectRankingUplift({
     return Math.max(0, Math.min(0.10, (directQuality - 0.65) * 0.34 * confidenceFactor * contradictionFactor));
 }
 
-function calculateMechanicalSimilarityDetailed(parsedA, parsedB, profileA = null, profileB = null, pairWorkspace = null) {
+function buildSourceFocusedMechanicalGraphDetail(graphDetail, graphA, graphB) {
+    if (!graphDetail?.featureVector) return graphDetail;
+    const sourceCoverage = Math.max(0, Math.min(1, Number(graphDetail.sourceCoverage) || 0));
+    if (sourceCoverage <= 0) return graphDetail;
+
+    const sourceNodes = Array.isArray(graphA?.nodes) ? graphA.nodes : [];
+    const candidateNodes = Array.isArray(graphB?.nodes) ? graphB.nodes : [];
+    const sourceWeights = sourceNodes.map(node => Math.max(0.05, node.isCost ? 0.20 : (node.role === 'followup' ? 0.45 : 0.85)));
+    const sourceWeightTotal = sourceWeights.reduce((sum, value) => sum + value, 0) || 1;
+    let exactFunctionMatchedWeight = 0;
+    for (const match of (Array.isArray(graphDetail.matches) ? graphDetail.matches : [])) {
+        const sourceIndex = Number(match?.i);
+        const candidateIndex = Number(match?.j);
+        const sourceNode = sourceNodes[sourceIndex];
+        const candidateNode = candidateNodes[candidateIndex];
+        const sourceFunction = sourceNode?.function || sourceNode?.action || '';
+        const candidateFunction = candidateNode?.function || candidateNode?.action || '';
+        if (!sourceNode || !candidateNode || !sourceFunction || sourceFunction !== candidateFunction) continue;
+        const sourceWeight = sourceWeights[sourceIndex] || 0.05;
+        const matchScore = Math.max(0, Math.min(1, Number(match?.score) || 0));
+        exactFunctionMatchedWeight += sourceWeight * matchScore;
+    }
+    const focusedExactFunctionCoverage = sourceNodes.length
+        ? Math.max(0, Math.min(1, exactFunctionMatchedWeight / sourceWeightTotal))
+        : sourceCoverage;
+
+    const originalFeatures = graphDetail.featureVector;
+    const featureVector = {
+        ...originalFeatures,
+        // Preserve the original value explicitly for benchmark diagnostics.
+        unfocusedCandidateCoverage: Number(originalFeatures.candidateCoverage) || 0,
+        candidateCoverage: sourceCoverage,
+        balancedCoverage: sourceCoverage,
+        exactFunctionCoverage: Math.max(
+            Math.max(0, Math.min(1, Number(originalFeatures.exactFunctionCoverage) || 0)),
+            focusedExactFunctionCoverage
+        ),
+        nodeCountRatio: 1
+    };
+    const contradiction = Math.max(0, Math.min(1, Number(featureVector.contradiction ?? graphDetail.contradiction) || 0));
+    const coreCoverage = Math.max(0, Math.min(1, Number(featureVector.sourceCoverage) || sourceCoverage));
+    const rankerScore = Math.max(0, Math.min(1,
+        featureVector.sourceCoverage * 0.22 +
+        featureVector.balancedCoverage * 0.12 +
+        featureVector.exactFunctionCoverage * 0.12 +
+        featureVector.keywordAnchorCoverage * 0.08 +
+        featureVector.semanticBridgeSimilarity * 0.15 +
+        featureVector.typeCoverage * 0.04 +
+        featureVector.orderScore * 0.07 +
+        featureVector.nodeCountRatio * 0.03 +
+        Math.max(0, 1 - contradiction) * 0.17
+    ));
+    const score = Math.max(0, Math.min(1,
+        rankerScore * (0.82 + 0.18 * Math.max(coreCoverage, featureVector.keywordAnchorCoverage)) *
+        (1 - contradiction * 0.65)
+    ));
+
+    return {
+        ...graphDetail,
+        score,
+        candidateCoverage: sourceCoverage,
+        balancedCoverage: sourceCoverage,
+        unfocusedCandidateCoverage: Number(originalFeatures.candidateCoverage) || 0,
+        sourceFocused: true,
+        featureVector,
+        evidence: [...new Set([...(graphDetail.evidence || []), 'source-focused highlighted comparison'])]
+    };
+}
+
+function calculateMechanicalSimilarityDetailed(parsedA, parsedB, profileA = null, profileB = null, pairWorkspace = null, comparisonOptions = {}) {
     const safeA = Array.isArray(parsedA) ? parsedA : [];
     const safeB = Array.isArray(parsedB) ? parsedB : [];
 
@@ -16595,13 +16669,19 @@ function calculateMechanicalSimilarityDetailed(parsedA, parsedB, profileA = null
             : directionalMechanicalSimilarity(safeA, safeB);
         if (sourceCoverage <= 0) return 0;
         const candidateExcess = calculateCandidateMechanicalExcess(safeA, safeB, hasPairWorkspace ? pairWorkspace : null);
-        const excessPenalty = 0.18 * Math.pow(candidateExcess, 1.25);
+        // Additional printed abilities are relevant to whole-card similarity, but not a reason to
+        // down-rank a card whose selected ability is an excellent direct match.
+        const excessPenaltyWeight = comparisonOptions?.sourceFocused === true ? 0.04 : 0.18;
+        const excessPenalty = excessPenaltyWeight * Math.pow(candidateExcess, 1.25);
         return Math.max(0, Math.min(1, sourceCoverage * (1 - excessPenalty)));
     })();
 
     const graphA = safeA._mechanicalGraph || buildMechanicalEffectGraph(null, '', safeA);
     const graphB = safeB._mechanicalGraph || buildMechanicalEffectGraph(null, '', safeB);
-    const graph = calculateMechanicalGraphSimilarity(graphA, graphB);
+    const graphBase = calculateMechanicalGraphSimilarity(graphA, graphB);
+    const graph = comparisonOptions?.sourceFocused === true
+        ? buildSourceFocusedMechanicalGraphDetail(graphBase, graphA, graphB)
+        : graphBase;
 
     const universal = calculateUniversalMechanicSimilarity(
         profileA || buildUniversalMechanicProfile(null, '', safeA),
@@ -28671,6 +28751,13 @@ async function scoreCardBatch({
 
     const sourceText = sourceCard.oracle_text || (sourceCard.card_faces ? sourceCard.card_faces.map(f => f.oracle_text).join(' ') : '');
     const highlightProfiles = hasEffectHighlight ? buildHighlightIntentProfiles(effectHighlights, sourceCard, sourceText) : [];
+    // A real Exact/Flexible effect selection narrows the comparison to those required source
+    // mechanics. Unselected candidate abilities are not missing matches; they remain visible to
+    // other channels but do not reduce mechanical coverage for the highlighted request.
+    const sourceFocusedComparison = highlightProfiles.some(profile =>
+        profile?.mode !== 'context' && profile?.mode !== 'avoid' &&
+        ((profile?.recognizedEffects?.length || 0) > 0 || (profile?.parsedEffects?.length || 0) > 0)
+    );
     const sourceTextToParse = (hasEffectHighlight && targetText) ? (buildHighlightScoringText(effectHighlights, sourceText) || sourceText) : sourceText;
     const parsedSourceCard = Array.isArray(sourceParsedEffectsOverride) && sourceParsedEffectsOverride.length > 0
         ? sourceParsedEffectsOverride
@@ -28855,7 +28942,8 @@ async function scoreCardBatch({
                 parsedCandidateCard,
                 referenceMechanicProfiles[referenceIndex],
                 candidateMechanicProfile,
-                pairWorkspace
+                pairWorkspace,
+                { sourceFocused: sourceFocusedComparison }
             );
             const mechanical = mechanicalDetail.score;
             // calculateMechanicalSimilarityDetailed already compared these exact graph objects.
@@ -28865,7 +28953,10 @@ async function scoreCardBatch({
                 candidateMechanicalGraph
             );
             const graphAwareMechanical = Math.max(mechanical, graphDetail.score);
-            const coverage = calculateEffectCoverageProfile(referenceEffects, parsedCandidateCard, pairWorkspace);
+            const coverage = calculateEffectCoverageProfile(
+                referenceEffects, parsedCandidateCard, pairWorkspace,
+                { sourceFocused: sourceFocusedComparison }
+            );
             const functional = calculateFunctionalSimilarity(referenceEffects, parsedCandidateCard, mechanicalDetail);
             const quantity = calculateAggregateQuantitySimilarity(referenceEffects, parsedCandidateCard, coverage);
             if (!bestMechanical || graphAwareMechanical > bestMechanical.mechanical ||
@@ -31401,6 +31492,48 @@ function runManaSearchIntentRegressionSuite() {
             exactManaProfile?.recognizedEffects?.find(effect => effect?.action === 'add_mana')?.userAspects?.mana?.amount?.rule === 'exact' &&
             exactVaultAspect.applies && !exactVaultAspect.matches && exactVaultAspect.score <= 0.18,
             JSON.stringify({ exactRule: exactManaProfile?.recognizedEffects?.find(effect => effect?.action === 'add_mana')?.userAspects?.mana?.amount?.rule, exactVaultAspect }));
+
+        // A selected effect should be compared against the candidate's matching abilities without
+        // treating its unselected printed abilities as failed source-effect coverage.
+        const solRingFocusEffects = parseMTGEffect(solRingMana.oracle_text, solRingMana);
+        const manaVaultFocusEffects = parseMTGEffect(manaVault.oracle_text, manaVault);
+        const solRingFocusProfile = buildUniversalMechanicProfile(solRingMana, solRingMana.oracle_text, solRingFocusEffects);
+        const manaVaultFocusProfile = buildUniversalMechanicProfile(manaVault, manaVault.oracle_text, manaVaultFocusEffects);
+        const fullManaComparison = calculateMechanicalSimilarityDetailed(
+            solRingFocusEffects, manaVaultFocusEffects, solRingFocusProfile, manaVaultFocusProfile
+        );
+        const focusedManaComparison = calculateMechanicalSimilarityDetailed(
+            solRingFocusEffects, manaVaultFocusEffects, solRingFocusProfile, manaVaultFocusProfile,
+            null, { sourceFocused: true }
+        );
+        const fullManaCoverage = calculateEffectCoverageProfile(solRingFocusEffects, manaVaultFocusEffects);
+        const focusedManaCoverage = calculateEffectCoverageProfile(
+            solRingFocusEffects, manaVaultFocusEffects, null, { sourceFocused: true }
+        );
+        check('highlighted-mechanic-ranking-ignores-unselected-candidate-abilities',
+            focusedManaComparison.score > fullManaComparison.score + 0.08 &&
+            focusedManaComparison.graphDetail?.unfocusedCandidateCoverage < 0.30 &&
+            focusedManaComparison.graphDetail?.candidateCoverage >= focusedManaComparison.graphDetail?.sourceCoverage - 0.02 &&
+            focusedManaCoverage.balancedCoverage === focusedManaCoverage.sourceCoverage &&
+            focusedManaCoverage.balancedCoverage > fullManaCoverage.balancedCoverage,
+            JSON.stringify({
+                fullScore: fullManaComparison.score,
+                focusedScore: focusedManaComparison.score,
+                unfocusedCandidateCoverage: focusedManaComparison.graphDetail?.unfocusedCandidateCoverage,
+                focusedCandidateCoverage: focusedManaComparison.graphDetail?.candidateCoverage,
+                sourceCoverage: focusedManaComparison.graphDetail?.sourceCoverage,
+                fullBalancedCoverage: fullManaCoverage.balancedCoverage,
+                focusedBalancedCoverage: focusedManaCoverage.balancedCoverage
+            }));
+        const unrelatedManaEffects = parseMTGEffect('Destroy target creature.');
+        const unrelatedManaComparison = calculateMechanicalSimilarityDetailed(
+            solRingFocusEffects, unrelatedManaEffects, solRingFocusProfile,
+            buildUniversalMechanicProfile(null, 'Destroy target creature.', unrelatedManaEffects),
+            null, { sourceFocused: true }
+        );
+        check('source-focused-comparison-does-not-invent-unmatched-mechanical-evidence',
+            unrelatedManaComparison.score === 0,
+            JSON.stringify({ score: unrelatedManaComparison.score, breakdown: unrelatedManaComparison.graphDetail?.featureVector || null }));
 
         // The label linter iterates test cases whose highlight profiles depend on the global
         // currentSourceCard. It must not reuse a preceding test's source when checking Exact binds.
