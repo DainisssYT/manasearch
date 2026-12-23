@@ -1,6 +1,6 @@
-/* ManaSearch build 20261223-2210 */
+/* ManaSearch build 20261223-2220 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261223-2210';
+const MANASEARCH_APP_BUILD = '20261223-2220';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -9857,7 +9857,7 @@ function inferEffectRepeatabilityProfile(card, effect, fullText = '') {
     const periodicTiming = timingProfile?.cadence === 'periodic';
     const delayedTiming = timingProfile?.cadence === 'delayed';
     const timingText = timingProfile?.timingText || '';
-    const activationRule = /(?:^|[.;]\\s*)[^.;]{1,180}:\\s*(?:add|draw|create|put|return|exile|search|destroy|tap|untap|gain|deal|discard|mill|counter)\\b/i;
+    const activationRule = /(?:^|[.;]\s*)[^.;]{1,180}:\s*(?:add|draw|create|put|return|exile|search|destroy|tap|untap|gain|deal|discard|mill|counter)\b/i;
     const activation = Boolean(effect.activationCost) || activationRule.test(raw) || activationRule.test(context);
     // Replacement effects (for example, doubling tokens or preventing damage) are continuous
     // rules modifications on permanents, not one-shot actions merely because their text lacks a
