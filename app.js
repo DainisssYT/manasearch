@@ -1,6 +1,6 @@
-/* ManaSearch build 20261223-1835 */
+/* ManaSearch build 20261223-1840 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261223-1835';
+const MANASEARCH_APP_BUILD = '20261223-1840';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -2772,13 +2772,18 @@ function withBenchmarkTimeout(promise, timeoutMs, label = 'operation') {
 
 function buildBenchmarkFiltersForLint(test) {
     const c = test?.constraints || {};
+    const preferred = new Set((Array.isArray(test?.preferredConstraints) ? test.preferredConstraints : [])
+        .map(value => String(value || '').trim().toLowerCase())
+        .filter(Boolean));
+    const hardValue = key => preferred.has(key) ? '' : (c[key] || '');
+    const type = hardValue('type');
     return {
-        types: c.type ? normalizeConstraintList(c.type) : [],
+        types: type ? normalizeConstraintList(type) : [],
         supertypes: [], subtypes: [], keywords: [],
-        type: c.type || '', format: c.format || '', rarity: c.rarity || '',
-        identity: c.identity || '', colors: c.colors || '', cmc: c.cmc || '',
-        power: c.power || '', toughness: c.toughness || '', set: c.set || '',
-        extraOracle: c.extraOracle || '', constraintModes: {}
+        type, format: hardValue('format'), rarity: hardValue('rarity'),
+        identity: hardValue('identity'), colors: hardValue('colors'), cmc: hardValue('cmc'),
+        power: hardValue('power'), toughness: hardValue('toughness'), set: hardValue('set'),
+        extraOracle: hardValue('extraOracle'), constraintModes: {}
     };
 }
 
@@ -31217,6 +31222,29 @@ function runManaSearchIntentRegressionSuite() {
         check('benchmark-label-lint-restores-previous-source-context',
             currentSourceCard === sourceBeforeLabelLint,
             currentSourceCard?.name || 'missing source');
+
+        const preferredLintOracle = 'If an effect would create one or more tokens under your control, it creates twice that many of those tokens instead.';
+        const preferredLintSource = {
+            name: 'Parallel Lives', type_line: 'Enchantment', rarity: 'rare',
+            color_identity: ['G'], legalities: { commander: 'legal' }, oracle_text: preferredLintOracle
+        };
+        const preferredLintCandidate = {
+            name: 'Doubling Season', type_line: 'Enchantment', rarity: 'mythic',
+            color_identity: ['G'], legalities: { commander: 'legal' }, oracle_text: preferredLintOracle
+        };
+        const preferredLintCase = {
+            id: 8802, source: 'Parallel Lives',
+            constraints: { type: 'enchantment', format: 'commander', rarity: 'rare', identity: 'g', extraOracle: 'tokens' },
+            preferredConstraints: ['rarity'],
+            highlights: [{ text: 'twice that many of those tokens', mode: 'exact' }],
+            expected: ['Doubling Season']
+        };
+        const preferredLintRows = lintBenchmarkExpectedLabels(
+            [preferredLintCase], [preferredLintSource, preferredLintCandidate]
+        );
+        check('benchmark-label-lint-keeps-preferred-constraints-soft',
+            !preferredLintRows.some(row => row['Expected Card'] === 'Doubling Season'),
+            JSON.stringify(preferredLintRows));
 
         // A mixed Exact/Flexible group must retain the numeric ranking preference end-to-end.
         // This exercises real Oracle parsing, highlight grouping, candidate effect assignment,

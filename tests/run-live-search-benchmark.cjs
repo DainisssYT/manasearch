@@ -174,7 +174,7 @@ async function main() {
       const payload = await page.evaluate(async () => {
       const report = await window.runLocalBenchmarkInApp();
       const diagnostics = window.ManaSearchDebug?.getSnapshot?.() || {};
-      const finiteScoreValue = value => Number.isFinite(Number(value)) ? Number(value) : null;
+      const finiteScoreValue = value => value === null || value === undefined || value === '' ? null : (Number.isFinite(Number(value)) ? Number(value) : null);
       const scoreTrace = score => {
         if (!score) return null;
         const tier = Number.isInteger(score.mechanicRankingTier) ? score.mechanicRankingTier : null;
