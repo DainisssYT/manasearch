@@ -1,6 +1,6 @@
-/* ManaSearch build 20261223-2020 */
+/* ManaSearch build 20261223-1835 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261223-2020';
+const MANASEARCH_APP_BUILD = '20261223-1835';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -2829,35 +2829,53 @@ function lintBenchmarkExpectedLabels(tests, corpusCards) {
         if (!byName.has(key)) byName.set(key, []);
         byName.get(key).push(card);
     }
-    for (const test of (tests || [])) {
-        const sourceKey = normalizeCardNameForIdentity(test.source || '');
-        const sourceCard = byName.get(sourceKey)?.[0] || findBenchmarkSourceCard(test.source);
-        const filters = buildBenchmarkFiltersForLint(test);
-        const highlights = sourceCard ? buildBenchmarkHighlightState(test, sourceCard) : [];
-        const intentionalConflicts = new Set((test.constraintConflicts || []).map(normalizeCardNameForIdentity));
-        for (const expectedName of (test.expected || [])) {
-            const key = normalizeCardNameForIdentity(expectedName);
-            const candidates = byName.get(key) || [];
-            const failures = [];
-            if (!candidates.length) {
-                failures.push('expected card not found in local cards.bin corpus');
-            } else {
-                const filterMatches = candidates.filter(card => matchesActiveFilters(card, filters, null));
-                if (!filterMatches.length) failures.push('active benchmark filters reject this expected card');
-                else if (highlights.length && !filterMatches.some(card => matchesExactHighlightConstraints(card, highlights))) {
-                    const explanations = filterMatches.flatMap(card => explainExactHighlightFailures(card, highlights));
-                    failures.push(`exact-highlight constraint rejects this expected card${explanations.length ? `: ${[...new Set(explanations)].join(' | ')}` : ''}`);
+
+    // Exact-highlight profiles are source-relative and read currentSourceCard internally.
+    // The label linter can inspect several source cards in one pass, so it must scope that
+    // global context to the test currently being checked and restore the caller's state after.
+    const previousSourceCard = currentSourceCard;
+    try {
+        for (const test of (tests || [])) {
+            const sourceKey = normalizeCardNameForIdentity(test.source || '');
+            const sourceCard = byName.get(sourceKey)?.[0] || findBenchmarkSourceCard(test.source);
+            currentSourceCard = sourceCard || null;
+            const filters = buildBenchmarkFiltersForLint(test);
+            const highlights = sourceCard ? buildBenchmarkHighlightState(test, sourceCard) : [];
+            const intentionalConflicts = new Set((test.constraintConflicts || []).map(normalizeCardNameForIdentity));
+            for (const expectedName of (test.expected || [])) {
+                const key = normalizeCardNameForIdentity(expectedName);
+                const candidates = byName.get(key) || [];
+                const failures = [];
+                if (!candidates.length) {
+                    failures.push('expected card not found in local cards.bin corpus');
+                } else {
+                    const filterMatches = candidates.filter(card => matchesActiveFilters(card, filters, null));
+                    if (!filterMatches.length) {
+                        failures.push('active benchmark filters reject this expected card');
+                    } else if (highlights.length && !filterMatches.some(card => matchesExactHighlightConstraints(card, highlights))) {
+                        const explanations = filterMatches.flatMap(card => explainExactHighlightFailures(card, highlights));
+                        const details = explanations.map(item => {
+                            if (typeof item === 'string') return item;
+                            const field = String(item?.field || 'exact highlight');
+                            const expected = String(item?.expected || '').trim();
+                            const actual = String(item?.actual || 'binding mismatch');
+                            return expected ? `${field} "${expected}": ${actual}` : `${field}: ${actual}`;
+                        });
+                        failures.push(`exact-highlight constraint rejects this expected card${details.length ? `: ${[...new Set(details)].join(' | ')}` : ''}`);
+                    }
                 }
+                if (failures.length) rows.push({
+                    'Test ID': test.id, 'Source Card': test.source, 'Expected Card': expectedName,
+                    'Classification': intentionalConflicts.has(key) ? 'Declared intentional conflict' : 'Potentially impossible label',
+                    'Problem': failures.join('; '),
+                    'Action': intentionalConflicts.has(key)
+                        ? 'Confirm the declared conflict is intentional; do not count it as a strict-filter ranker failure.'
+                        : 'Review the expected label and benchmark hard filters/highlights.'
+                });
             }
-            if (failures.length) rows.push({
-                'Test ID': test.id, 'Source Card': test.source, 'Expected Card': expectedName,
-                'Classification': intentionalConflicts.has(key) ? 'Declared intentional conflict' : 'Potentially impossible label',
-                'Problem': failures.join('; '),
-                'Action': intentionalConflicts.has(key)
-                    ? 'Confirm the declared conflict is intentional; do not count it as a strict-filter ranker failure.'
-                    : 'Review the expected label and benchmark hard filters/highlights.'
-            });
         }
+    } finally {
+        currentSourceCard = previousSourceCard;
     }
     return rows;
 }
@@ -31177,6 +31195,28 @@ function runManaSearchIntentRegressionSuite() {
             exactManaProfile?.recognizedEffects?.find(effect => effect?.action === 'add_mana')?.userAspects?.mana?.amount?.rule === 'exact' &&
             exactVaultAspect.applies && !exactVaultAspect.matches && exactVaultAspect.score <= 0.18,
             JSON.stringify({ exactRule: exactManaProfile?.recognizedEffects?.find(effect => effect?.action === 'add_mana')?.userAspects?.mana?.amount?.rule, exactVaultAspect }));
+
+        // The label linter iterates test cases whose highlight profiles depend on the global
+        // currentSourceCard. It must not reuse a preceding test's source when checking Exact binds.
+        const lintSource = { name: 'Sol Ring', type_line: 'Artifact', oracle_text: '{T}: Add {C}{C}.' };
+        const lintCandidate = { name: 'Mana Vault', type_line: 'Artifact', oracle_text: '{T}: Add {C}{C}{C}.' };
+        const lintTest = {
+            id: 8801, source: 'Sol Ring',
+            highlights: [
+                { text: '{T}: Add', mode: 'exact' },
+                { text: '{C}{C}', mode: 'variable' }
+            ],
+            expected: ['Mana Vault'], constraints: { type: 'artifact' }
+        };
+        currentSourceCard = { name: 'Wrath of God', type_line: 'Sorcery', oracle_text: 'Destroy all creatures.' };
+        const sourceBeforeLabelLint = currentSourceCard;
+        const manaLintRows = lintBenchmarkExpectedLabels([lintTest], [lintSource, lintCandidate]);
+        check('benchmark-label-lint-uses-the-matching-test-source-for-exact-highlights',
+            !manaLintRows.some(row => row['Expected Card'] === 'Mana Vault'),
+            JSON.stringify(manaLintRows));
+        check('benchmark-label-lint-restores-previous-source-context',
+            currentSourceCard === sourceBeforeLabelLint,
+            currentSourceCard?.name || 'missing source');
 
         // A mixed Exact/Flexible group must retain the numeric ranking preference end-to-end.
         // This exercises real Oracle parsing, highlight grouping, candidate effect assignment,
