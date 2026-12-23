@@ -1,6 +1,6 @@
 /* ManaSearch build 20261224-0100 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261223-2355';
+const MANASEARCH_APP_BUILD = '20261224-0115';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -28897,11 +28897,16 @@ async function scoreCardBatch({
         ((profile?.recognizedEffects?.length || 0) > 0 || (profile?.parsedEffects?.length || 0) > 0)
     );
     const sourceTextToParse = (hasEffectHighlight && targetText) ? (buildHighlightScoringText(effectHighlights, sourceText) || sourceText) : sourceText;
+    const focusedHighlightEffects = highlightProfiles
+        .filter(profile => profile?.mode !== 'context' && profile?.mode !== 'avoid')
+        .flatMap(profile => Array.isArray(profile?.recognizedEffects) ? profile.recognizedEffects : []);
     const parsedSourceCard = Array.isArray(sourceParsedEffectsOverride) && sourceParsedEffectsOverride.length > 0
         ? sourceParsedEffectsOverride
-        : (sourceTextToParse === (sourceCard.oracle_text || (sourceCard.card_faces ? sourceCard.card_faces.map(f => f.oracle_text).join(' ') : ''))
-            ? getCachedParsedEffects(sourceCard, sourceTextToParse)
-            : parseMTGEffect(sourceTextToParse, sourceCard));
+        : (sourceFocusedComparison && focusedHighlightEffects.length
+            ? focusedHighlightEffects.slice()
+            : (sourceTextToParse === (sourceCard.oracle_text || (sourceCard.card_faces ? sourceCard.card_faces.map(f => f.oracle_text).join(' ') : ''))
+                ? getCachedParsedEffects(sourceCard, sourceTextToParse)
+                : parseMTGEffect(sourceTextToParse, sourceCard)));
     annotateEffectRepeatability(sourceCard, parsedSourceCard, sourceTextToParse);
     const sourceMechanicProfile = getCachedMechanicalProfile(sourceCard, sourceTextToParse, parsedSourceCard);
     const sourceMechanicalGraph = getCachedMechanicalEffectGraph(sourceCard, sourceTextToParse, parsedSourceCard);
@@ -32226,14 +32231,24 @@ async function findSimilarCards() {
     const searchIntent = getSearchIntent(currentSourceCard, searchHighlightsSnapshot);
     const sourceOracleTextForScoring = searchIntent.sourceText ||
         (sourceCardOracle?.textContent ? sourceCardOracle.textContent : '');
-    const targetTextForScoring = searchIntent.targetText || sourceOracleTextForScoring;
+    let targetTextForScoring = searchIntent.targetText || sourceOracleTextForScoring;
     const sourceOracleTextForParsing = sourceOracleTextForScoring;
-    const semanticIntentTextForScoring = searchIntent.semanticText || normalizeOracleForEmbedding(targetTextForScoring, currentSourceCard.name);
+
+    // Build the selected-effect profiles before preparing retrieval/embedding text. When a user
+    // selects one outcome inside a multi-effect clause, do not feed every unselected rider into
+    // the functional query and semantic target; those effects remain context only.
+    const highlightProfilesForSearch = hasHighlight ? buildHighlightIntentProfiles(searchHighlightsSnapshot) : [];
+    const highlightFocusedTextForScoring = hasHighlight
+        ? calculateHighlightIntentRetrievalText(highlightProfilesForSearch)
+        : '';
+    if (highlightFocusedTextForScoring) targetTextForScoring = highlightFocusedTextForScoring;
+    const semanticIntentTextForScoring = hasHighlight && highlightFocusedTextForScoring
+        ? normalizeOracleForEmbedding(highlightFocusedTextForScoring, currentSourceCard.name)
+        : (searchIntent.semanticText || normalizeOracleForEmbedding(targetTextForScoring, currentSourceCard.name));
 
     // A mixed benchmark highlight on one grammatical effect uses its Exact fragments as structural
     // anchors and its Variable fragments as flexible parameters. Do not turn those anchors into a
     // literal hard query, or semantically equivalent cards are filtered out before scoring.
-    const highlightProfilesForSearch = hasHighlight ? buildHighlightIntentProfiles(searchHighlightsSnapshot) : [];
     const hasBenchmarkMixedHighlightIntent = benchmarkColdMode && highlightProfilesForSearch.some(p => p.benchmarkIntentOnly);
     const exactnessTextForScoring = hasHighlight
         ? (hasBenchmarkMixedHighlightIntent
@@ -32316,9 +32331,14 @@ async function findSimilarCards() {
 
     // Search F: functional/mechanic-family retrieval, built from the parsed source effect
     // rather than its literal wording (project spec: functional expansion stage).
-    const sourceParsedEffects = searchIntent.parsedEffects || (hasHighlight
-        ? parseMTGEffect(targetTextForScoring)
-        : getCachedParsedEffects(currentSourceCard, sourceOracleTextForParsing));
+    const focusedSourceEffectsForRetrieval = highlightProfilesForSearch
+        .filter(profile => profile?.mode !== 'context' && profile?.mode !== 'avoid')
+        .flatMap(profile => Array.isArray(profile?.recognizedEffects) ? profile.recognizedEffects : []);
+    const sourceParsedEffects = hasHighlight && focusedSourceEffectsForRetrieval.length
+        ? focusedSourceEffectsForRetrieval
+        : (searchIntent.parsedEffects || (hasHighlight
+            ? parseMTGEffect(targetTextForScoring)
+            : getCachedParsedEffects(currentSourceCard, sourceOracleTextForParsing)));
 
     // Source-side confidence is needed later by the ranking/relevance stage. Keep it local to
     // findSimilarCards: scoreCardBatch has its own function-scoped confidence values, so relying
