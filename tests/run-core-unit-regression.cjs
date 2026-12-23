@@ -645,6 +645,55 @@ test('strategic-role evidence separates battlefield reanimation from hand recurs
     'a candidate without a parsed cost-reduction role must not receive a role score');
 });
 
+test('spell cost-reduction descriptors preserve scope and ignore cost-increasing effects', () => {
+  const descriptor = extractFunction('getStrategicCostReductionDescriptor');
+  const sandbox = {};
+  vm.runInNewContext(`
+    ${descriptor}
+    const makeReduction = (scope, raw) => ({
+      canonical: { function: 'cost_reduction', params: {} },
+      restriction: scope ? [scope] : [],
+      controller: 'you',
+      amount: 1,
+      manaCost: '{1}',
+      isStatic: true,
+      raw
+    });
+    const opponentTax = {
+      canonical: { function: 'cost_increase', params: {} },
+      restriction: [],
+      amount: 1,
+      manaCost: '{1}',
+      raw: 'Spells your opponents cast cost {1} more to cast.'
+    };
+    this.result = {
+      grandArbiter: getStrategicCostReductionDescriptor([
+        makeReduction('white', 'White spells you cast cost {1} less to cast.'),
+        makeReduction('blue', 'Blue spells you cast cost {1} less to cast.'),
+        opponentTax
+      ]),
+      pearlMedallion: getStrategicCostReductionDescriptor([
+        makeReduction('white', 'White spells you cast cost {1} less to cast.')
+      ]),
+      universalReducer: getStrategicCostReductionDescriptor([
+        makeReduction('', 'Spells you cast cost {1} less to cast.')
+      ]),
+      taxOnly: getStrategicCostReductionDescriptor([opponentTax])
+    };
+  `, sandbox);
+  const observed = JSON.parse(JSON.stringify(sandbox.result));
+  assert.deepEqual(observed.grandArbiter.scopes, ['blue', 'white']);
+  assert.deepEqual(observed.grandArbiter.amounts, [1]);
+  assert.deepEqual(observed.grandArbiter.payments, ['generic:1']);
+  assert.deepEqual(observed.grandArbiter.controllers, ['you']);
+  assert.deepEqual(observed.grandArbiter.modes, ['static']);
+  assert.deepEqual(observed.pearlMedallion.scopes, ['white']);
+  assert.deepEqual(observed.universalReducer.scopes, ['all-spells']);
+  assert.deepEqual(observed.taxOnly, {
+    scopes: [], amounts: [], payments: [], controllers: [], modes: []
+  });
+});
+
 const failed = cases.filter(c => !c.pass);
 for (const c of cases) console.log(`${c.pass ? 'PASS' : 'FAIL'} ${c.name}${c.error ? ` — ${c.error}` : ''}`);
 console.log(`\nCore mechanical unit checks: ${cases.length - failed.length}/${cases.length} passed.`);
