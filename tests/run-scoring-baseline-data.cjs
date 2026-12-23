@@ -11,7 +11,7 @@ const labels = (baseline.candidateLabels || []).map(label => label.id);
 const expectedLabels = ['same-mechanic', 'same-role-different-mechanic', 'surface-similarity-only', 'poor-match'];
 const requiredSplits = ['development', 'held-out'];
 const developmentRoles = ['mana-acceleration', 'repeatable-card-advantage', 'token-production', 'sacrifice-outlet'];
-const heldOutRoles = ['library-tutoring', 'protection'];
+const heldOutRoles = ['library-tutoring', 'protection', 'spell-cost-reduction'];
 const allRoles = [...developmentRoles, ...heldOutRoles];
 const scenarios = baseline.scenarios || [];
 const labelCounts = Object.fromEntries(expectedLabels.map(label => [label, 0]));
@@ -73,7 +73,7 @@ const rolePairCountsBySplit = Object.fromEntries(requiredSplits.map(split => [
   split,
   Object.fromEntries(allRoles.map(role => [role, { 'same-role': 0, 'not-same-role': 0 }]))
 ]));
-assert.equal(rolePairs.length, 36, 'strategic-role benchmark must preserve 24 development pairs and add 12 held-out pairs');
+assert.equal(rolePairs.length, 42, 'strategic-role benchmark must preserve 24 development pairs and add 18 held-out pairs');
 const arcaneSignet = cards.get('arcane-signet');
 assert.equal(arcaneSignet?.cmc, 2, 'Arcane Signet role fixture must retain its two-mana cost');
 assert.equal(arcaneSignet?.mana_cost, '{2}', 'Arcane Signet role fixture must retain its generic two-mana cost');
@@ -102,7 +102,7 @@ for (const pair of rolePairs) {
 }
 
 assert.equal(rolePairSplitCounts.development, 24, 'the original four role families must retain all 24 development pairs');
-assert.equal(rolePairSplitCounts['held-out'], 12, 'the two new role families must contain twelve held-out pairs');
+assert.equal(rolePairSplitCounts['held-out'], 18, 'the three held-out role families must contain eighteen pairs');
 
 for (const role of developmentRoles) {
   assert.ok(rolePairCountsBySplit.development[role]['same-role'] >= 2,
@@ -133,8 +133,8 @@ const developmentCardIds = new Set([
 ]);
 const heldOutPairs = rolePairs.filter(pair => pair.split === 'held-out');
 const heldOutCardIds = new Set(heldOutPairs.flatMap(pair => [pair.sourceCardId, pair.candidateCardId]));
-assert.equal(heldOutCardIds.size, 14,
-  'held-out library-tutoring and protection pairs must use fourteen distinct card records');
+assert.equal(heldOutCardIds.size, 21,
+  'held-out library-tutoring, protection and cost-reduction pairs must use twenty-one distinct card records');
 for (const cardId of heldOutCardIds) {
   assert.ok(!developmentCardIds.has(cardId), 'held-out card must not appear in development scenarios or role pairs: ' + cardId);
   assert.ok((baseline.additionalCards || []).some(card => card.id === cardId),

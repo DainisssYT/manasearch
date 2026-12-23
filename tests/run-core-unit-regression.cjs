@@ -503,10 +503,10 @@ test('strategic-role evidence separates battlefield reanimation from hand recurs
     const STRATEGIC_ROLE_GROUPS = {
       graveyard_recursion: 'graveyard_recursion', single_target_removal: 'targeted_removal',
       counterspell: 'stack_interaction', tutor: 'tutor', protection: 'protection',
-      fast_mana: 'acceleration', land_ramp: 'acceleration'
+      fast_mana: 'acceleration', land_ramp: 'acceleration', spell_cost_reduction: 'cost_reduction'
     };
     const STRUCTURED_ROLE_SCORING_GROUPS = new Set([
-      'graveyard_recursion', 'targeted_removal', 'tutor', 'protection', 'acceleration'
+      'graveyard_recursion', 'targeted_removal', 'tutor', 'protection', 'acceleration', 'cost_reduction'
     ]);
     function roleFingerprintSimilarity() { return 0; }
     ${evidence}
@@ -518,6 +518,7 @@ test('strategic-role evidence separates battlefield reanimation from hand recurs
         searchScopes: [], searchDestinations: [], protectionMethods: [], protectionScopes: [], protectionTargets: [],
         interactionMethods: [], interactionScopes: [], interactionTargets: [], interactionOutcomes: [],
         recursionSources: [], recursionDestinations: [], recursionObjects: [], recursionMethods: [],
+        costReductionScopes: [], costReductionAmounts: [], costReductionPayments: [], costReductionControllers: [], costReductionModes: [],
         ...evidence
       }
     });
@@ -581,6 +582,31 @@ test('strategic-role evidence separates battlefield reanimation from hand recurs
       actions: ['ramp_tutor'], resources: ['lands', 'mana'],
       repeatability: [{ group: 'single_use', kind: 'one_shot' }], costs: []
     });
+    const grandArbiter = makeRole('spell_cost_reduction', 'cost_reduction', {
+      actions: ['spell_cost_reduction'], resources: ['mana'],
+      costReductionScopes: ['white', 'blue'], costReductionAmounts: [1],
+      costReductionPayments: ['generic:1'], costReductionControllers: ['you'], costReductionModes: ['static']
+    });
+    const pearlMedallion = makeRole('spell_cost_reduction', 'cost_reduction', {
+      actions: ['cost_reduction'], resources: ['mana'],
+      costReductionScopes: ['white'], costReductionAmounts: [1],
+      costReductionPayments: ['generic:1'], costReductionControllers: ['you'], costReductionModes: ['static']
+    });
+    const sapphireMedallion = makeRole('spell_cost_reduction', 'cost_reduction', {
+      actions: ['spell_cost_reduction'], resources: ['mana'],
+      costReductionScopes: ['blue'], costReductionAmounts: [1],
+      costReductionPayments: ['generic:1'], costReductionControllers: ['you'], costReductionModes: ['static']
+    });
+    const universalReducer = makeRole('spell_cost_reduction', 'cost_reduction', {
+      actions: ['spell_cost_reduction'], resources: ['mana'],
+      costReductionScopes: ['all-spells'], costReductionAmounts: [1],
+      costReductionPayments: ['generic:1'], costReductionControllers: ['you'], costReductionModes: ['static']
+    });
+    const offColourReducer = makeRole('spell_cost_reduction', 'cost_reduction', {
+      actions: ['spell_cost_reduction'], resources: ['mana'],
+      costReductionScopes: ['red'], costReductionAmounts: [1],
+      costReductionPayments: ['generic:1'], costReductionControllers: ['you'], costReductionModes: ['static']
+    });
     this.result = {
       reanimationTwin: calculateStrategicRoleScore([reanimate], [battlefieldTwin]),
       handRecursion: calculateStrategicRoleScore([reanimate], [handRecovery]),
@@ -590,7 +616,12 @@ test('strategic-role evidence separates battlefield reanimation from hand recurs
       tutorMismatch: calculateStrategicRoleScore([tutor], [broadTutor]),
       protectionSame: calculateStrategicRoleScore([shield], [sameShield]),
       protectionMismatch: calculateStrategicRoleScore([shield], [differentShield]),
-      manaCrossMethod: calculateStrategicRoleScore([fastMana], [landRamp])
+      manaCrossMethod: calculateStrategicRoleScore([fastMana], [landRamp]),
+      costReductionWhite: calculateStrategicRoleScore([grandArbiter], [pearlMedallion]),
+      costReductionBlue: calculateStrategicRoleScore([grandArbiter], [sapphireMedallion]),
+      costReductionUniversal: calculateStrategicRoleScore([grandArbiter], [universalReducer]),
+      costReductionOffColour: calculateStrategicRoleScore([grandArbiter], [offColourReducer]),
+      costReductionAbsent: calculateStrategicRoleScore([grandArbiter], [])
     };
   `, sandbox);
   assert.ok(sandbox.result.reanimationTwin > sandbox.result.handRecursion + 0.05,
@@ -604,6 +635,14 @@ test('strategic-role evidence separates battlefield reanimation from hand recurs
     'protection method and target scope must remain part of role similarity');
   assert.ok(sandbox.result.manaCrossMethod > 0.45,
     'mana creatures and land-ramp methods should retain a cross-method acceleration relationship');
+  assert.ok(sandbox.result.costReductionWhite > 0.65 && sandbox.result.costReductionBlue > 0.65,
+    'colour-specific spell reducers must match the corresponding scopes of a multi-colour reducer');
+  assert.ok(sandbox.result.costReductionWhite > sandbox.result.costReductionOffColour,
+    'a matching spell-colour restriction must outrank an unrelated colour restriction');
+  assert.ok(sandbox.result.costReductionUniversal > sandbox.result.costReductionOffColour,
+    'an unrestricted spell reducer remains a useful alternative to a mismatched colour-only reducer');
+  assert.equal(sandbox.result.costReductionAbsent, 0,
+    'a candidate without a parsed cost-reduction role must not receive a role score');
 });
 
 const failed = cases.filter(c => !c.pass);

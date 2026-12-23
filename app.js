@@ -9555,6 +9555,7 @@ const STRATEGIC_ROLE_GROUPS = {
     fast_mana: 'acceleration',
     land_ramp: 'acceleration',
     catch_up_ramp: 'acceleration',
+    spell_cost_reduction: 'cost_reduction',
     card_advantage_engine: 'card_advantage',
     token_engine: 'tokens',
     token_production: 'tokens',
@@ -10341,6 +10342,55 @@ function getStrategicCardSelectionDescriptor(card) {
         evidence: evidence.slice(0, 6)
     };
 }
+function getStrategicCostReductionDescriptor(parsedEffects = []) {
+    const scopes = new Set();
+    const amounts = new Set();
+    const payments = new Set();
+    const controllers = new Set();
+    const modes = new Set();
+    const uniqueSorted = values => [...new Set(values)].sort();
+
+    for (const effect of (Array.isArray(parsedEffects) ? parsedEffects : [])) {
+        if ((effect?.canonical?.function || effect?.function) !== 'cost_reduction') continue;
+        const params = effect?.canonical?.params || {};
+        const raw = String(effect?.raw || params.raw || effect?.parentRuleText || '');
+        const restrictions = Array.isArray(effect?.restriction) ? effect.restriction
+            : (Array.isArray(params.restriction) ? params.restriction : []);
+        const qualifier = String(effect?.costRestriction || params.costRestriction || '');
+        const scopeTokens = [...restrictions, ...qualifier.split(/\s+(?:and|or)\s+|\s+/)]
+            .map(value => String(value || '').trim().toLowerCase().replace(/[^a-z0-9-]+/g, ''))
+            .filter(value => value && !['spell', 'spells', 'you', 'cast', 'the', 'a', 'an', 'first'].includes(value));
+        for (const scope of scopeTokens) scopes.add(scope);
+        if (!scopeTokens.length) scopes.add('all-spells');
+
+        const amountValue = effect?.amount ?? params.amount ?? effect?.quantity ?? params.quantity;
+        const amount = amountValue === null || amountValue === undefined || amountValue === ''
+            ? null : Number(amountValue);
+        if (Number.isFinite(amount)) amounts.add(amount);
+
+        const manaCost = String(effect?.manaCost || params.manaCost || '').replace(/[{}]/g, '').trim().toLowerCase();
+        if (manaCost) payments.add(/^\d+$/.test(manaCost) ? 'generic:' + manaCost : 'mana:' + manaCost.replace(/\s+/g, ''));
+        else if (Number.isFinite(amount)) payments.add('generic:' + amount);
+
+        const controller = String(effect?.controller || params.controller || '').trim().toLowerCase();
+        if (controller) controllers.add(controller);
+        else if (/\byou\s+cast\b/i.test(raw)) controllers.add('you');
+        else if (/\bopponents?\s+cast\b/i.test(raw)) controllers.add('opponents');
+        else controllers.add('any-player');
+
+        modes.add(effect?.isStatic === true || params.isStatic === true
+            ? 'static' : (effect?.activationCost || params.activationCost ? 'activated' : 'other'));
+    }
+
+    return {
+        scopes: uniqueSorted(scopes),
+        amounts: [...amounts].sort((a, b) => a - b),
+        payments: uniqueSorted(payments),
+        controllers: uniqueSorted(controllers),
+        modes: uniqueSorted(modes)
+    };
+}
+
 function buildStrategicRoleEvidence(card, parsedEffects, role, anchors = []) {
     const effects = (Array.isArray(parsedEffects) ? parsedEffects : [])
         .filter(effect => effect && !effect.isCostEffect && !effect.canonical?.params?.isCostEffect);
@@ -10357,6 +10407,7 @@ function buildStrategicRoleEvidence(card, parsedEffects, role, anchors = []) {
         // Selection is synthesized from Oracle-level filtering evidence below. Do not borrow
         // card_draw, mill, or recursion parser atoms as evidence for this separate role.
         if (role === 'card_selection') return false;
+        if (role === 'spell_cost_reduction') return fn === 'cost_reduction';
         if (role === 'single_target_removal') return ['removal', 'exile_removal'].includes(fn) &&
             !/\b(?:destroy|exile)\s+(?:all|each)\s+(?:creatures?|permanents?|planeswalkers?|artifacts?|enchantments?)\b/i.test(raw);
         if (role === 'board_wipe') return ['removal', 'exile_removal'].includes(fn) &&
@@ -10372,12 +10423,14 @@ function buildStrategicRoleEvidence(card, parsedEffects, role, anchors = []) {
         return true;
     };
     const roleEffects = effects.filter(matchesRole);
-    const roleOwnsEvidence = ['tutor', 'protection', 'card_selection', 'single_target_removal', 'board_wipe', 'bounce',
+    const roleOwnsEvidence = ['tutor', 'protection', 'card_selection', 'spell_cost_reduction', 'single_target_removal', 'board_wipe', 'bounce',
         'counterspell', 'burn', 'graveyard_recursion'].includes(role);
     const evidenceEffects = roleOwnsEvidence ? roleEffects : (roleEffects.length ? roleEffects : effects);
     const tutorDescriptor = role === 'tutor' ? getStrategicTutorSearchDescriptor(card) : { searchScopes: [], searchDestinations: [] };
     const protectionDescriptor = role === 'protection' ? getStrategicProtectionDescriptor(card) : { methods: [], scopes: [], targets: [] };
     const selectionDescriptor = role === 'card_selection' ? getStrategicCardSelectionDescriptor(card) : { methods: [], scopes: [], operations: [], destinations: [], quantities: [], evidence: [] };
+    const costReductionDescriptor = role === 'spell_cost_reduction' ? getStrategicCostReductionDescriptor(roleEffects)
+        : { scopes: [], amounts: [], payments: [], controllers: [], modes: [] };
     const interactionDescriptor = ['single_target_removal', 'board_wipe', 'bounce'].includes(role)
         ? getStrategicInteractionDescriptor(roleEffects) : { interactionMethods: [], interactionScopes: [], interactionTargets: [], interactionOutcomes: [] };
     const recursionDescriptor = role === 'graveyard_recursion'
@@ -10389,6 +10442,7 @@ function buildStrategicRoleEvidence(card, parsedEffects, role, anchors = []) {
     if (role === 'tutor' && roleEffects.length && !actions.includes('library_card_selection')) actions.push('library_card_selection');
     if (role === 'protection' && protectionDescriptor.methods.length && !actions.includes('protection_effect')) actions.push('protection_effect');
     if (role === 'card_selection' && selectionDescriptor.methods.length && !actions.includes('card_selection_filtering')) actions.push('card_selection_filtering');
+    if (role === 'spell_cost_reduction' && roleEffects.length && !actions.includes('spell_cost_reduction')) actions.push('spell_cost_reduction');
     if (role === 'fast_mana' && explicitTapManaAbility && !actions.includes('mana_ability')) {
         actions.push('mana_ability');
     }
@@ -10404,7 +10458,8 @@ function buildStrategicRoleEvidence(card, parsedEffects, role, anchors = []) {
         sacrifice_outlet: ['creatures'],
         tutor: ['cards'],
         protection: ['permanents'],
-        card_selection: ['cards']
+        card_selection: ['cards'],
+        spell_cost_reduction: ['mana']
     };
     (baseResources[role] || []).forEach(value => resources.add(value));
     protectionDescriptor.targets.forEach(value => resources.add(value));
@@ -10511,6 +10566,7 @@ function buildStrategicRoleEvidence(card, parsedEffects, role, anchors = []) {
     if (costs.length) confidenceEvidence.push('costs');
     if (uniqueStrings(restrictions).length) confidenceEvidence.push('restrictions');
     if (selectionDescriptor.methods.length) confidenceEvidence.push('selection');
+    if (costReductionDescriptor.scopes.length) confidenceEvidence.push('cost-reduction');
     if (interactionDescriptor.interactionMethods.length) confidenceEvidence.push('interaction');
     if (recursionDescriptor.recursionMethods.length) confidenceEvidence.push('recursion');
     const parseConfidence = repeatability.length
@@ -10537,6 +10593,11 @@ function buildStrategicRoleEvidence(card, parsedEffects, role, anchors = []) {
         selectionDestinations: selectionDescriptor.destinations,
         selectionQuantities: selectionDescriptor.quantities,
         selectionEvidence: selectionDescriptor.evidence,
+        costReductionScopes: costReductionDescriptor.scopes,
+        costReductionAmounts: costReductionDescriptor.amounts,
+        costReductionPayments: costReductionDescriptor.payments,
+        costReductionControllers: costReductionDescriptor.controllers,
+        costReductionModes: costReductionDescriptor.modes,
         ...interactionDescriptor,
         ...recursionDescriptor,
         confidence,
@@ -10557,6 +10618,18 @@ function inferStrategicRoleProfileUncached(card, parsedEffects = [], intentText 
     const activated = (parsedEffects || []).some(e => getEffectRepeatabilityProfile(e)?.kind === 'repeatable_activation') ||
         /\bpay\b|\{t\}|\b:\s*(?:add|draw|return|exile|search|create)/i.test(text);
     const permanent = /\b(?:creature|artifact|enchantment|planeswalker|land|battle)\b/.test(typeLine);
+
+    const costReductionEffects = (parsedEffects || []).filter(effect =>
+        effect?.canonical?.function === 'cost_reduction' && !effect?.isCostEffect && !effect?.canonical?.params?.isCostEffect
+    );
+    if (costReductionEffects.length) {
+        const costReduction = getStrategicCostReductionDescriptor(costReductionEffects);
+        strategicRoleAdd(roles, 'spell_cost_reduction', 0.84, [
+            'spell cost reduction',
+            costReduction.scopes.includes('all-spells') ? 'broad spell scope' : 'qualified spell scope',
+            costReduction.amounts.length ? 'explicit mana discount' : 'cost modifier'
+        ]);
+    }
 
     // Fast mana is measured relative to the ordinary land-drop baseline. A land producing
     // two mana contributes one extra mana; a nonland rock producing one mana also contributes one.
@@ -10808,7 +10881,7 @@ function inferStrategicRoleProfile(card, parsedEffects = [], intentText = '') {
 // benchmark coverage, preventing a new generic role lift from displacing exact mechanic matches.
 const STRUCTURED_ROLE_SCORING_GROUPS = new Set([
     'acceleration', 'card_advantage', 'tokens', 'sacrifice_outlet', 'tutor', 'protection', 'selection',
-    'targeted_removal', 'graveyard_recursion'
+    'targeted_removal', 'graveyard_recursion', 'cost_reduction'
 ]);
 
 // Compare the evidence supporting a shared deck role without borrowing the mechanical score.
@@ -10850,6 +10923,7 @@ function calculateStrategicRoleEvidenceSimilarity(sourceRole, candidateRole) {
         if (group === 'tutor') return ['library_card_selection'];
         if (group === 'protection') return ['protection_effect'];
         if (group === 'selection') return ['card_selection_filtering'];
+        if (group === 'cost_reduction') return ['spell_cost_reduction'];
         if (group === 'sacrifice_outlet') {
             const hasRepeatableSacrificeCost = (evidence?.costs || []).some(cost =>
                 cost?.kind === 'activation' && Array.isArray(cost.parts) && cost.parts.includes('sacrifice')
@@ -10942,11 +11016,41 @@ function calculateStrategicRoleEvidenceSimilarity(sourceRole, candidateRole) {
         if (!a.size || !b.size) return 0;
         return [...a].some(value => b.has(value)) ? diceSimilarity(left, right) : 0.55;
     };
+    const costReductionScopeSimilarity = (left, right) => {
+        const a = normalizedSet(left);
+        const b = normalizedSet(right);
+        if (!a.size && !b.size) return 0.5;
+        if (!a.size || !b.size) return 0;
+        const aUniversal = a.has('all-spells');
+        const bUniversal = b.has('all-spells');
+        if (aUniversal && bUniversal) return 1;
+        // A universal reducer is useful, but it does not preserve a multi-colour or card-type
+        // restriction as closely as a reducer for one of the source's named scopes.
+        if (aUniversal || bUniversal) {
+            const narrower = aUniversal ? b : a;
+            return narrower.size > 1 ? 0.60 : 0.76;
+        }
+        return diceSimilarity(left, right);
+    };
 
     // Zone movement is deliberately omitted from the broad resource facet: graveyard/hand/
     // library destinations are useful mechanic detail, but should not erase a shared deck role.
     const resources = evidence => (evidence?.resources || [])
         .filter(value => !String(value || '').startsWith('zone:'));
+
+    if (sharedGroup === 'cost_reduction') {
+        const costReductionFacets = [
+            [diceSimilarity(resources(sourceEvidence), resources(candidateEvidence)), 0.06],
+            [diceSimilarity(roleActions(sourceEvidence, sourceRole?.role, sharedGroup), roleActions(candidateEvidence, candidateRole?.role, sharedGroup)), 0.18],
+            [costReductionScopeSimilarity(sourceEvidence.costReductionScopes, candidateEvidence.costReductionScopes), 0.33],
+            [numericSimilarity(sourceEvidence.costReductionAmounts, candidateEvidence.costReductionAmounts), 0.12],
+            [diceSimilarity(sourceEvidence.costReductionPayments, candidateEvidence.costReductionPayments), 0.14],
+            [diceSimilarity(sourceEvidence.costReductionControllers, candidateEvidence.costReductionControllers), 0.08],
+            [diceSimilarity(sourceEvidence.costReductionModes, candidateEvidence.costReductionModes), 0.05],
+            [diceSimilarity(restrictions(sourceEvidence), restrictions(candidateEvidence)), 0.04]
+        ];
+        return Math.max(0, Math.min(1, costReductionFacets.reduce((sum, [score, weight]) => sum + score * weight, 0)));
+    }
 
     // Actions remain normalized to their deck-job family so different methods can still match
     // strategically. The added kind/cost/timing facets distinguish how that job is performed:
@@ -11125,6 +11229,7 @@ function buildStrategicRoleFingerprintUncached(card, parsedEffects = [], profile
     const lifeLoss = [...lower.matchAll(/\b(?:lose|loses)\s+(\d+)\s+life\b/g)].map(m => Number(m[1])).filter(Number.isFinite);
     const tribeMatch = lower.match(/\b(?:other\s+)?([a-z]+)\s+(?:creatures?|merfolk|elves?|goblins?|zombies?|soldiers?|humans?|spirits?|knights?|wizards?|cats?|dogs?|dragons?|angels?|vampires?|clerics?|warriors?)\s+get\b/i);
     const sourceRole = profile?.find(r => r.role === topRole) || profile?.[0] || null;
+    const costReductionFingerprint = getStrategicCostReductionDescriptor(parsedEffects);
     return {
         role: topRole,
         group: sourceRole?.group || null,
@@ -11143,6 +11248,11 @@ function buildStrategicRoleFingerprintUncached(card, parsedEffects = [], profile
         lifePaid,
         lifeLoss: Math.max(...lifeLoss, 0),
         tribe: tribeMatch ? tribeMatch[1] : null,
+        costReductionScopeCount: costReductionFingerprint.scopes.length,
+        costReductionAmount: costReductionFingerprint.amounts.length ? Math.max(...costReductionFingerprint.amounts) : null,
+        costReductionPayment: costReductionFingerprint.payments.join('|') || null,
+        costReductionController: costReductionFingerprint.controllers.join('|') || null,
+        costReductionMode: costReductionFingerprint.modes.join('|') || null,
         activated: (parsedEffects || []).some(e => getEffectRepeatabilityProfile(e)?.kind === 'repeatable_activation') || /\bpay\b|\{t\}|\bsacrifice\b.*:\s*/i.test(text),
         strength: sourceRole?.score || 0
     };
@@ -11183,7 +11293,7 @@ function buildStrategicRoleFingerprint(card, parsedEffects = [], profile = []) {
 
 const STRATEGIC_INTENT_ROLES = new Set([
     'fast_mana', 'card_advantage_engine', 'token_multiplier', 'tribal_anthem',
-    'catch_up_ramp', 'land_ramp', 'token_engine',
+    'catch_up_ramp', 'land_ramp', 'token_engine', 'spell_cost_reduction',
     // A highlighted clause narrows *which part* is being compared; it should not erase a strong
     // archetype signal such as low-cost counter-magic, burn, reanimation, sweepers or modal utility.
     'counterspell', 'burn', 'graveyard_recursion', 'board_wipe', 'combat_finisher',
@@ -11272,6 +11382,13 @@ function roleFingerprintSimilarity(sourceFingerprint, candidateFingerprint) {
         add(sourceFingerprint.damageAmount || 0, candidateFingerprint.damageAmount || 0, 0.60);
         add(sourceFingerprint.cmc, candidateFingerprint.cmc, 0.20);
         add(sourceFingerprint.recurring, candidateFingerprint.recurring, 0.10);
+    } else if (sourceFingerprint.role === 'spell_cost_reduction') {
+        add(sourceFingerprint.costReductionScopeCount, candidateFingerprint.costReductionScopeCount, 0.28);
+        add(sourceFingerprint.costReductionAmount, candidateFingerprint.costReductionAmount, 0.26);
+        add(sourceFingerprint.costReductionPayment, candidateFingerprint.costReductionPayment, 0.18);
+        add(sourceFingerprint.costReductionController, candidateFingerprint.costReductionController, 0.12);
+        add(sourceFingerprint.costReductionMode, candidateFingerprint.costReductionMode, 0.08);
+        add(sourceFingerprint.cmc, candidateFingerprint.cmc, 0.08);
     } else {
         add(sourceFingerprint.recurring, candidateFingerprint.recurring, 0.25);
         add(sourceFingerprint.permanent, candidateFingerprint.permanent, 0.15);
@@ -17847,7 +17964,8 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, cardSelectionBenc
         'token-production': ['token_production', 'token_engine', 'token_multiplier'],
         'sacrifice-outlet': ['sacrifice_outlet'],
         'library-tutoring': ['tutor'],
-        'protection': ['protection']
+        'protection': ['protection'],
+        'spell-cost-reduction': ['spell_cost_reduction']
     };
     for (const pair of (benchmark.rolePairs || [])) {
         try {
@@ -18088,7 +18206,8 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, cardSelectionBenc
     const evidenceKeys = ['actions', 'resources', 'timing', 'repeatability', 'costs', 'restrictions',
         'searchScopes', 'searchDestinations', 'protectionMethods', 'protectionScopes', 'protectionTargets',
         'interactionMethods', 'interactionScopes', 'interactionTargets', 'interactionOutcomes',
-        'recursionSources', 'recursionDestinations', 'recursionObjects', 'recursionMethods'];
+        'recursionSources', 'recursionDestinations', 'recursionObjects', 'recursionMethods',
+        'costReductionScopes', 'costReductionAmounts', 'costReductionPayments', 'costReductionControllers', 'costReductionModes'];
     const allRoleEvidenceStructured = [wildGrowth, arcaneSignet, cultivate, raiseAlarm, spawningPit, villageRites, parallelLives, vorinclex, rhystic].every(entry =>
         entry.roleProfile.every(role =>
             Number.isFinite(Number(role.confidence)) &&
@@ -18179,7 +18298,8 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, cardSelectionBenc
         'token-production': 0.60,
         'sacrifice-outlet': 0.70,
         'library-tutoring': 0.58,
-        'protection': 0.58
+        'protection': 0.58,
+        'spell-cost-reduction': 0.62
     };
     const rolePairLabelSeparation = Object.entries(rolePairSummary).map(([role, summary]) => {
         const rows = rolePairResults.filter(pair => pair.role === role);
@@ -18211,13 +18331,14 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, cardSelectionBenc
 
     // Held-out role unit checks consume Agent 2's fixture labels rather than restating
     // candidate identities or labels here. Positive pairs must strictly beat every negative.
-    const heldOutRoleFamilies = ['library-tutoring', 'protection'];
+    const heldOutRoleFamilies = ['library-tutoring', 'protection', 'spell-cost-reduction'];
     const heldOutRoleProfiles = new Map(cardProfiles.map(profile => [profile.id, profile]));
     const findRoleEvidence = (cardId, role) =>
         heldOutRoleProfiles.get(cardId)?.inferredRoles?.find(item => item.role === role) || null;
     const heldOutRoleCards = (benchmark.rolePairs || []).filter(pair => heldOutRoleFamilies.includes(pair.role));
     const heldOutProfileChecks = heldOutRoleCards.map(pair => {
-        const expectedRole = pair.role === 'library-tutoring' ? 'tutor' : 'protection';
+        const expectedRole = pair.role === 'library-tutoring' ? 'tutor' :
+            (pair.role === 'protection' ? 'protection' : 'spell_cost_reduction');
         const source = findRoleEvidence(pair.sourceCardId, expectedRole);
         const candidate = findRoleEvidence(pair.candidateCardId, expectedRole);
         return {
@@ -18242,26 +18363,39 @@ function runManaSearchScoringBaselineSuite({ benchmark = null, cardSelectionBenc
             return Boolean(role?.evidence?.protectionMethods?.length &&
                 role?.evidence?.protectionScopes?.some(scope => scope === 'board' || scope === 'single'));
         });
+    const heldOutCostReductionPositiveEvidence = heldOutRoleCards
+        .filter(pair => pair.role === 'spell-cost-reduction' && pair.label === 'same-role')
+        .every(pair => {
+            const role = findRoleEvidence(pair.candidateCardId, 'spell_cost_reduction');
+            return Boolean(role?.evidence?.costReductionScopes?.length &&
+                role?.evidence?.costReductionAmounts?.length &&
+                role?.evidence?.costReductionPayments?.length);
+        });
     const heldOutNegativeProfilesClean = heldOutRoleCards
         .filter(pair => pair.label === 'not-same-role')
         .every(pair => {
-            const role = pair.role === 'library-tutoring' ? 'tutor' : 'protection';
+            const role = pair.role === 'library-tutoring' ? 'tutor' :
+                (pair.role === 'protection' ? 'protection' : 'spell_cost_reduction');
             return !findRoleEvidence(pair.candidateCardId, role);
         });
     measurementChecks.push({
-        id: 'held-out-tutoring-and-protection-profiles-retain-specific-evidence',
-        pass: heldOutRoleCards.length === 12 &&
+        id: 'held-out-tutoring-protection-and-cost-reduction-profiles-retain-specific-evidence',
+        pass: heldOutRoleCards.length === 18 &&
             heldOutRoleCards.filter(pair => pair.role === 'library-tutoring' && pair.label === 'same-role').length === 3 &&
             heldOutRoleCards.filter(pair => pair.role === 'library-tutoring' && pair.label === 'not-same-role').length === 3 &&
             heldOutRoleCards.filter(pair => pair.role === 'protection' && pair.label === 'same-role').length === 3 &&
             heldOutRoleCards.filter(pair => pair.role === 'protection' && pair.label === 'not-same-role').length === 3 &&
+            heldOutRoleCards.filter(pair => pair.role === 'spell-cost-reduction' && pair.label === 'same-role').length === 3 &&
+            heldOutRoleCards.filter(pair => pair.role === 'spell-cost-reduction' && pair.label === 'not-same-role').length === 3 &&
             heldOutTutorPositiveEvidence &&
             heldOutProtectionPositiveEvidence &&
+            heldOutCostReductionPositiveEvidence &&
             heldOutNegativeProfilesClean,
         observed: {
             pairCount: heldOutRoleCards.length,
             tutorPositiveEvidence: heldOutTutorPositiveEvidence,
             protectionPositiveEvidence: heldOutProtectionPositiveEvidence,
+            costReductionPositiveEvidence: heldOutCostReductionPositiveEvidence,
             hardNegativeProfilesClean: heldOutNegativeProfilesClean,
             cases: heldOutProfileChecks
         }

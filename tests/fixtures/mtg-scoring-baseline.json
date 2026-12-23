@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "title": "ManaSearch Balanced Scoring Baseline",
   "baselinePurpose": "Measure mechanical, functional, and strategic-role similarity against manually labeled examples. Role-pair labels distinguish cards that share a deck job through different mechanics from superficial-wording and one-shot-effect negative controls. The strategic-role pair corpus has a frozen development split and a separate held-out split for library tutoring and protection.",
-  "curatedOn": "2026-11-30",
+  "curatedOn": "2026-12-23",
   "candidateLabels": [
     {
       "id": "same-mechanic",
@@ -257,6 +257,113 @@
       "type_line": "Instant",
       "oracle_text": "Exile all attacking creatures target player controls. That player may search their library for that many basic land cards, put those cards onto the battlefield tapped, then shuffle.",
       "source_url": "https://mtg.wtf/card/xln/34/Settle-the-Wreckage"
+    },
+    {
+      "id": "grand-arbiter-augustin-iv",
+      "name": "Grand Arbiter Augustin IV",
+      "type_line": "Legendary Creature — Human Advisor",
+      "oracle_text": "White spells you cast cost {1} less to cast.\nBlue spells you cast cost {1} less to cast.\nSpells your opponents cast cost {1} more to cast.",
+      "source_url": "https://scryfall.com/search?q=%21%22Grand+Arbiter+Augustin+IV%22",
+      "mana_cost": "{2}{W}{U}",
+      "cmc": 4,
+      "mana_value": 4,
+      "colors": [
+        "W",
+        "U"
+      ],
+      "color_identity": [
+        "W",
+        "U"
+      ],
+      "power": "2",
+      "toughness": "3",
+      "keywords": []
+    },
+    {
+      "id": "pearl-medallion",
+      "name": "Pearl Medallion",
+      "type_line": "Artifact",
+      "oracle_text": "White spells you cast cost {1} less to cast.",
+      "source_url": "https://scryfall.com/search?q=%21%22Pearl+Medallion%22",
+      "mana_cost": "{2}",
+      "cmc": 2,
+      "mana_value": 2,
+      "colors": [],
+      "color_identity": [],
+      "keywords": []
+    },
+    {
+      "id": "sapphire-medallion",
+      "name": "Sapphire Medallion",
+      "type_line": "Artifact",
+      "oracle_text": "Blue spells you cast cost {1} less to cast.",
+      "source_url": "https://scryfall.com/search?q=%21%22Sapphire+Medallion%22",
+      "mana_cost": "{2}",
+      "cmc": 2,
+      "mana_value": 2,
+      "colors": [],
+      "color_identity": [],
+      "keywords": []
+    },
+    {
+      "id": "the-immortal-sun",
+      "name": "The Immortal Sun",
+      "type_line": "Legendary Artifact",
+      "oracle_text": "Players can't activate planeswalkers' loyalty abilities.\nAt the beginning of your draw step, draw an additional card.\nSpells you cast cost {1} less to cast.\nCreatures you control get +1/+1.",
+      "source_url": "https://scryfall.com/search?q=%21%22The+Immortal+Sun%22",
+      "mana_cost": "{6}",
+      "cmc": 6,
+      "mana_value": 6,
+      "colors": [],
+      "color_identity": [],
+      "keywords": []
+    },
+    {
+      "id": "sphere-of-resistance",
+      "name": "Sphere of Resistance",
+      "type_line": "Artifact",
+      "oracle_text": "Spells cost {1} more to cast.",
+      "source_url": "https://scryfall.com/search?q=%21%22Sphere+of+Resistance%22",
+      "mana_cost": "{2}",
+      "cmc": 2,
+      "mana_value": 2,
+      "colors": [],
+      "color_identity": [],
+      "keywords": []
+    },
+    {
+      "id": "thalia-guardian-of-thraben",
+      "name": "Thalia, Guardian of Thraben",
+      "type_line": "Legendary Creature — Human Soldier",
+      "oracle_text": "First strike\nNoncreature spells cost {1} more to cast.",
+      "source_url": "https://scryfall.com/search?q=%21%22Thalia%2C+Guardian+of+Thraben%22",
+      "mana_cost": "{1}{W}",
+      "cmc": 2,
+      "mana_value": 2,
+      "colors": [
+        "W"
+      ],
+      "color_identity": [
+        "W"
+      ],
+      "power": "2",
+      "toughness": "1",
+      "keywords": [
+        "First strike"
+      ]
+    },
+    {
+      "id": "trinisphere",
+      "name": "Trinisphere",
+      "type_line": "Artifact",
+      "oracle_text": "As long as Trinisphere is untapped, each spell costs at least three mana to cast.",
+      "source_url": "https://scryfall.com/search?q=%21%22Trinisphere%22",
+      "mana_cost": "{3}",
+      "cmc": 3,
+      "mana_value": 3,
+      "colors": [],
+      "color_identity": [],
+      "keywords": []
     }
   ],
   "rolePairs": [
@@ -583,6 +690,60 @@
       "label": "not-same-role",
       "split": "held-out",
       "rationale": "Exiles an opponent's attacking creatures to defend life total; it removes attackers instead of protecting permanents you control."
+    },
+    {
+      "id": "spell-cost-reduction-grand-arbiter-pearl",
+      "role": "spell-cost-reduction",
+      "sourceCardId": "grand-arbiter-augustin-iv",
+      "candidateCardId": "pearl-medallion",
+      "label": "same-role",
+      "rationale": "Reduces the cost of a defined colour of spells using a static generic-mana discount.",
+      "split": "held-out"
+    },
+    {
+      "id": "spell-cost-reduction-grand-arbiter-sapphire",
+      "role": "spell-cost-reduction",
+      "sourceCardId": "grand-arbiter-augustin-iv",
+      "candidateCardId": "sapphire-medallion",
+      "label": "same-role",
+      "rationale": "Reduces the cost of a defined colour of spells using a static generic-mana discount.",
+      "split": "held-out"
+    },
+    {
+      "id": "spell-cost-reduction-grand-arbiter-immortal-sun",
+      "role": "spell-cost-reduction",
+      "sourceCardId": "grand-arbiter-augustin-iv",
+      "candidateCardId": "the-immortal-sun",
+      "label": "same-role",
+      "rationale": "Provides a broader static discount to spells you cast, trading narrower scope for wider applicability.",
+      "split": "held-out"
+    },
+    {
+      "id": "spell-cost-reduction-grand-arbiter-sphere",
+      "role": "spell-cost-reduction",
+      "sourceCardId": "grand-arbiter-augustin-iv",
+      "candidateCardId": "sphere-of-resistance",
+      "label": "not-same-role",
+      "rationale": "Raises the cost of all spells rather than reducing the controller's spell costs.",
+      "split": "held-out"
+    },
+    {
+      "id": "spell-cost-reduction-grand-arbiter-thalia",
+      "role": "spell-cost-reduction",
+      "sourceCardId": "grand-arbiter-augustin-iv",
+      "candidateCardId": "thalia-guardian-of-thraben",
+      "label": "not-same-role",
+      "rationale": "Taxes noncreature spells and does not provide a cost-reduction effect.",
+      "split": "held-out"
+    },
+    {
+      "id": "spell-cost-reduction-grand-arbiter-trinisphere",
+      "role": "spell-cost-reduction",
+      "sourceCardId": "grand-arbiter-augustin-iv",
+      "candidateCardId": "trinisphere",
+      "label": "not-same-role",
+      "rationale": "Sets a minimum total spell cost, rather than reducing the mana required to cast spells.",
+      "split": "held-out"
     }
   ],
   "scenarios": [
@@ -834,7 +995,7 @@
     },
     {
       "id": "held-out",
-      "meaning": "New strategic-role pairs for library tutoring and protection, using card records not present in the development scenarios or role pairs. Evaluate separately; do not use these examples to rewrite development labels or thresholds."
+      "meaning": "New strategic-role pairs for library tutoring, protection and spell-cost reduction, using card records not present in the development scenarios or role pairs. Evaluate separately; do not use these examples to rewrite development labels or thresholds."
     }
   ],
   "rolePairLabels": [
@@ -871,6 +1032,10 @@
     {
       "id": "protection",
       "meaning": "Preserve permanents you control through targeted interaction or board-clearing effects, rather than only preventing combat damage or removing opposing threats."
+    },
+    {
+      "id": "spell-cost-reduction",
+      "meaning": "Reduce the mana needed to cast spells, preserving the affected spell scope, discount amount, payer and static or activated method."
     }
   ]
 }
