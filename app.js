@@ -1,6 +1,6 @@
-/* ManaSearch build 20261223-1840 */
+/* ManaSearch build 20261223-2115 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261223-1840';
+const MANASEARCH_APP_BUILD = '20261223-2115';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -9680,6 +9680,24 @@ function normalizeRepeatabilityText(value) {
         .replace(/\s+/g, ' ').trim();
 }
 
+function hasRepeatabilityTriggerContext(clause) {
+    const text = String(clause || '').trim();
+    return Boolean(
+        text && (
+            parseTurnTimingProfile(text) ||
+            /\b(?:when|whenever)\b[^,;]{0,220},/i.test(text)
+        )
+    );
+}
+
+function isRepeatabilityResolutionContinuation(clause) {
+    const text = String(clause || '').trim();
+    // These are grammatical follow-ups to an immediately preceding rule clause. A bare
+    // "Draw a card." is deliberately excluded: it can be a separate standalone ability even
+    // when it follows an upkeep-triggered ability in the same paragraph.
+    return /^(?:if you do\b|if you don't\b|unless you do\b|otherwise\b|then\b|you (?:lose|gain|pay|put|return|exile|discard|draw|create|deal|mill|scry|surveil|search|tap|untap)\b|that (?:player|card|creature|permanent|token)\b|its (?:controller|owner)\b)/i.test(text);
+}
+
 function findRepeatabilityContextClause(effectRaw, fullText) {
     const raw = String(effectRaw || '').trim();
     const text = String(fullText || '').trim();
@@ -9687,11 +9705,24 @@ function findRepeatabilityContextClause(effectRaw, fullText) {
     if (!raw) return text;
     const rawNorm = normalizeRepeatabilityText(raw);
     if (!rawNorm) return text;
-    const clauses = text.split(/\n+|(?<=[.!?;])\s+/).map(x => x.trim()).filter(Boolean);
+
+    // Preserve paragraph boundaries: a new Oracle paragraph starts a distinct ability, while
+    // multiple sentences in one paragraph can be the resolution of a single triggered ability.
+    const clauses = [];
+    for (const paragraph of text.split(/\n+/).map(value => value.trim()).filter(Boolean)) {
+        const sentences = paragraph.split(/(?<=[.!?;])\s+/).map(value => value.trim()).filter(Boolean);
+        sentences.forEach((clause, index) => {
+            clauses.push({
+                text: clause,
+                previousInParagraph: index > 0 ? sentences[index - 1] : ''
+            });
+        });
+    }
+
     let best = null, bestScore = -Infinity;
     const rawWords = new Set(rawNorm.split(' ').filter(w => w.length > 2));
     for (let i = 0; i < clauses.length; i++) {
-        const clause = clauses[i];
+        const clause = clauses[i].text;
         const norm = normalizeRepeatabilityText(clause);
         if (!norm) continue;
         let score = 0;
@@ -9707,9 +9738,20 @@ function findRepeatabilityContextClause(effectRaw, fullText) {
         // clauses, prefer the clause that carries explicit ability timing/cost context.
         if (parseTurnTimingProfile(clause) || /\b(?:whenever|when|\{t\}|activate only)\b/i.test(clause)) score += 3;
         if (norm.includes(rawNorm)) score += Math.min(8, norm.length / 30);
-        if (score > bestScore) { best = clause; bestScore = score; }
+        if (score > bestScore) { best = clauses[i]; bestScore = score; }
     }
-    return best || raw;
+
+    if (!best) return raw;
+    const previous = best.previousInParagraph;
+    if (
+        previous &&
+        !hasRepeatabilityTriggerContext(best.text) &&
+        hasRepeatabilityTriggerContext(previous) &&
+        isRepeatabilityResolutionContinuation(best.text)
+    ) {
+        return `${previous} ${best.text}`;
+    }
+    return best.text;
 }
 
 function inferEffectRepeatabilityProfile(card, effect, fullText = '') {
@@ -17298,6 +17340,57 @@ function runManaSearchRepeatabilityRegressionSuite({ log = true } = {}) {
         const mixedClauses = 'At the beginning of your upkeep, draw a card. Draw a card.';
         const oneShotContext = findRepeatabilityContextClause('Draw a card.', mixedClauses);
         results.push({ id: 'standalone-effect-does-not-inherit-neighboring-trigger', pass: !/at the beginning of your upkeep/i.test(oneShotContext), context: oneShotContext });
+
+        const darkConfidantOracle = 'At the beginning of your upkeep, reveal the top card of your library and put that card into your hand. You lose life equal to its mana value.';
+        const darkLifeEffect = {
+            action: 'lose_life',
+            raw: 'You lose life equal to its mana value.',
+            contextClause: 'You lose life equal to its mana value.',
+            canonical: { function: 'lose_life', params: { raw: 'You lose life equal to its mana value.' } }
+        };
+        const darkLifeContext = findRepeatabilityContextClause(darkLifeEffect.raw, darkConfidantOracle);
+        const darkLifeProfile = inferEffectRepeatabilityProfile(
+            { name: 'Dark Confidant', type_line: 'Creature — Human Wizard' },
+            darkLifeEffect,
+            darkConfidantOracle
+        );
+        results.push({
+            id: 'dark-confidant-follow-up-life-cost-inherits-upkeep-trigger',
+            pass: /at the beginning of your upkeep/i.test(darkLifeContext) &&
+                darkLifeProfile.kind === 'periodic_trigger' &&
+                darkLifeProfile.cardLevelGroup === 'repeatable_engine',
+            context: darkLifeContext,
+            profile: darkLifeProfile
+        });
+
+        const manaVaultOracle = 'At the beginning of your upkeep, you may pay {4}. If you do, untap Mana Vault.';
+        const manaVaultUntapEffect = {
+            action: 'untap',
+            raw: 'untap Mana Vault',
+            contextClause: 'If you do, untap Mana Vault.',
+            canonical: { function: 'untap', params: { raw: 'untap Mana Vault' } }
+        };
+        const manaVaultUntapContext = findRepeatabilityContextClause(manaVaultUntapEffect.contextClause, manaVaultOracle);
+        const manaVaultUntapProfile = inferEffectRepeatabilityProfile(
+            { name: 'Mana Vault', type_line: 'Artifact' },
+            manaVaultUntapEffect,
+            manaVaultOracle
+        );
+        results.push({
+            id: 'conditional-untap-follow-up-inherits-upkeep-trigger',
+            pass: /at the beginning of your upkeep/i.test(manaVaultUntapContext) &&
+                manaVaultUntapProfile.kind === 'periodic_trigger',
+            context: manaVaultUntapContext,
+            profile: manaVaultUntapProfile
+        });
+
+        const independentLifeOracle = 'At the beginning of your upkeep, draw a card.\nYou lose 2 life.';
+        const independentLifeContext = findRepeatabilityContextClause('You lose 2 life.', independentLifeOracle);
+        results.push({
+            id: 'separate-oracle-paragraph-does-not-inherit-neighboring-trigger',
+            pass: !/at the beginning of your upkeep/i.test(independentLifeContext),
+            context: independentLifeContext
+        });
     } catch (error) {
         results.push({ id: 'trigger-identity-and-timing-regressions', pass: false, error: error?.message || String(error) });
     }
