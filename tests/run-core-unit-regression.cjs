@@ -699,7 +699,7 @@ test('Flexible numeric highlights prefer closer fixed quantities without filteri
   const blocks = [
     extractFunction('highlightQuantitySimilarity'),
     extractFunction('scoreHighlightEffectMatch')
-  ].join('\\n');
+  ].join('\n');
   const sandbox = {
     highlightTargetSimilarity: () => 1,
     highlightRestrictionSimilarity: () => 1,
