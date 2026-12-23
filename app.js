@@ -1,6 +1,6 @@
-/* ManaSearch build 20261223-2310 */
+/* ManaSearch build 20261223-2335 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261223-2310';
+const MANASEARCH_APP_BUILD = '20261223-2335';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -10587,6 +10587,41 @@ function buildStrategicRoleEvidence(card, parsedEffects, role, anchors = []) {
         return true;
     };
     const roleEffects = effects.filter(matchesRole);
+    const fastManaEvidenceEffects = role === 'fast_mana'
+        ? roleEffects.filter(effect => getFunction(effect) === 'mana_ability' || effect?.action === 'add_mana')
+        : [];
+    const triggeredLandManaBonusText = role === 'fast_mana' &&
+        /\bwhenever\b[^.]{0,110}\bland\b[^.]{0,90}\bis tapped for mana\b[^.]{0,110}\badds?\b[^.]{0,70}\badditional\b/i.test(cardText);
+    const manaOutputAmounts = fastManaEvidenceEffects.map(effect => {
+        const params = effect?.canonical?.params || {};
+        const rawValue = effect?.manaOutputAmount ?? params.manaOutputAmount ??
+            effect?.manaNetAmount ?? params.manaNetAmount ??
+            effect?.amount ?? params.amount ?? effect?.quantity ?? params.quantity;
+        if (rawValue === null || rawValue === undefined || rawValue === '') return null;
+        const value = Number(rawValue);
+        return Number.isFinite(value) ? value : null;
+    }).filter(value => value !== null);
+    if (!manaOutputAmounts.length && triggeredLandManaBonusText) manaOutputAmounts.push(1);
+    if (!manaOutputAmounts.length && role === 'fast_mana') {
+        const inferredOutput = strategicRoleMaxNumber(parsedEffects, 'mana_ability');
+        if (Number.isFinite(inferredOutput) && inferredOutput > 0) manaOutputAmounts.push(inferredOutput);
+    }
+    const manaOutputModes = [...new Set(fastManaEvidenceEffects.map(effect => {
+        const params = effect?.canonical?.params || {};
+        const value = effect?.manaOutputMode ?? params.manaOutputMode ??
+            effect?.manaOutput?.mode ?? params.manaOutput?.mode;
+        return String(value || '').trim().toLowerCase();
+    }).filter(Boolean))];
+    if (!manaOutputModes.length && triggeredLandManaBonusText) manaOutputModes.push('fixed_color');
+    const manaEntryTapped = role === 'fast_mana'
+        ? /\benters(?: the battlefield)? tapped\b/i.test(cardText)
+        : null;
+    const manaSuspendDelayTurns = role === 'fast_mana'
+        ? Math.max(0, ...[...cardText.matchAll(/\bsuspend\s+(\d+)\s*[—-]/gi)].map(match => Number(match[1])).filter(Number.isFinite))
+        : null;
+    const manaUntapRestricted = role === 'fast_mana'
+        ? /\b(?:doesn't|does not) untap during (?:your|its|each) untap step\b/i.test(cardText)
+        : null;
     const roleOwnsEvidence = ['tutor', 'protection', 'card_selection', 'spell_cost_reduction', 'single_target_removal', 'board_wipe', 'bounce',
         'counterspell', 'burn', 'graveyard_recursion'].includes(role);
     const evidenceEffects = roleOwnsEvidence ? roleEffects : (roleEffects.length ? roleEffects : effects);
@@ -10764,6 +10799,11 @@ function buildStrategicRoleEvidence(card, parsedEffects, role, anchors = []) {
         costReductionModes: costReductionDescriptor.modes,
         ...interactionDescriptor,
         ...recursionDescriptor,
+        manaOutputAmounts: role === 'fast_mana' ? [...new Set(manaOutputAmounts)].sort((a, b) => a - b) : [],
+        manaOutputModes: role === 'fast_mana' ? manaOutputModes : [],
+        manaEntryTapped,
+        manaSuspendDelayTurns,
+        manaUntapRestricted,
         confidence,
         confidenceEvidence,
         effectCount: role === 'card_selection' ? selectionDescriptor.evidence.length : evidenceEffects.length
@@ -11219,6 +11259,27 @@ function calculateStrategicRoleEvidenceSimilarity(sourceRole, candidateRole) {
     // Actions remain normalized to their deck-job family so different methods can still match
     // strategically. The added kind/cost/timing facets distinguish how that job is performed:
     // an event-triggered draw engine is not identical to a static replacement that doubles draws.
+    if (sharedGroup === 'acceleration' &&
+        sourceRole?.role === 'fast_mana' && candidateRole?.role === 'fast_mana') {
+        const booleanSimilarity = (left, right) => left == null && right == null
+            ? 0.5
+            : (left === right ? 1 : 0);
+        const fastManaFacets = [
+            [diceSimilarity(resources(sourceEvidence), resources(candidateEvidence)), 0.05],
+            [diceSimilarity(roleActions(sourceEvidence, sourceRole?.role, sharedGroup), roleActions(candidateEvidence, candidateRole?.role, sharedGroup)), 0.07],
+            [numericSimilarity(sourceEvidence.manaOutputAmounts, candidateEvidence.manaOutputAmounts), 0.16],
+            [diceSimilarity(sourceEvidence.manaOutputModes, candidateEvidence.manaOutputModes), 0.07],
+            [repeatabilityCompatibility(repeatabilityGroups(sourceEvidence), repeatabilityGroups(candidateEvidence), 'groups'), 0.07],
+            [repeatabilityCompatibility(repeatabilityKinds(sourceEvidence), repeatabilityKinds(candidateEvidence), 'kinds'), 0.05],
+            [diceSimilarity(activationCostParts(sourceEvidence), activationCostParts(candidateEvidence)), 0.05],
+            [numericSimilarity(printedManaValues(sourceEvidence), printedManaValues(candidateEvidence)), 0.15],
+            [booleanSimilarity(sourceEvidence.manaEntryTapped, candidateEvidence.manaEntryTapped), 0.12],
+            [numericSimilarity([Number(sourceEvidence.manaSuspendDelayTurns) || 0], [Number(candidateEvidence.manaSuspendDelayTurns) || 0]), 0.12],
+            [booleanSimilarity(sourceEvidence.manaUntapRestricted, candidateEvidence.manaUntapRestricted), 0.09]
+        ];
+        return Math.max(0, Math.min(1, fastManaFacets.reduce((sum, [score, weight]) => sum + score * weight, 0)));
+    }
+
     if (sharedGroup === 'tutor') {
         const tutorFacets = [
             [diceSimilarity(resources(sourceEvidence), resources(candidateEvidence)), 0.20],
@@ -11407,6 +11468,9 @@ function buildStrategicRoleFingerprintUncached(card, parsedEffects = [], profile
         manaOutputColors: primaryManaEffect?.manaOutputColors || primaryManaProfile?.colors || [],
         activationManaMin: activationManaCost?.manaMin ?? 0,
         activationManaMax: activationManaCost?.manaMax ?? 0,
+        manaEntryTapped: /\benters(?: the battlefield)? tapped\b/i.test(lower),
+        manaSuspendDelayTurns: Math.max(0, ...[...lower.matchAll(/\bsuspend\s+(\d+)\s*[—-]/gi)].map(match => Number(match[1])).filter(Number.isFinite)),
+        manaUntapRestricted: /\b(?:doesn't|does not) untap during (?:your|its|each) untap step\b/i.test(lower),
         drawAmount,
         damageAmount: Math.max(...damageAmounts, 0),
         lifePaid,
@@ -11519,14 +11583,17 @@ function roleFingerprintSimilarity(sourceFingerprint, candidateFingerprint) {
         }
     };
     if (sourceFingerprint.role === 'fast_mana') {
-        add(sourceFingerprint.manaPerActivation, candidateFingerprint.manaPerActivation, 0.38);
-        add(sourceFingerprint.manaOutputPerActivation, candidateFingerprint.manaOutputPerActivation, 0.12);
-        add(sourceFingerprint.manaOutputMode, candidateFingerprint.manaOutputMode, 0.16);
-        add(sourceFingerprint.activationManaMin, candidateFingerprint.activationManaMin, 0.08);
-        add(sourceFingerprint.activationManaMax, candidateFingerprint.activationManaMax, 0.06);
-        add(sourceFingerprint.cmc, candidateFingerprint.cmc, 0.10);
-        add(sourceFingerprint.recurring, candidateFingerprint.recurring, 0.07);
+        add(sourceFingerprint.manaPerActivation, candidateFingerprint.manaPerActivation, 0.22);
+        add(sourceFingerprint.manaOutputPerActivation, candidateFingerprint.manaOutputPerActivation, 0.08);
+        add(sourceFingerprint.manaOutputMode, candidateFingerprint.manaOutputMode, 0.10);
+        add(sourceFingerprint.activationManaMin, candidateFingerprint.activationManaMin, 0.04);
+        add(sourceFingerprint.activationManaMax, candidateFingerprint.activationManaMax, 0.04);
+        add(sourceFingerprint.cmc, candidateFingerprint.cmc, 0.16);
+        add(sourceFingerprint.recurring, candidateFingerprint.recurring, 0.04);
         add(sourceFingerprint.activated, candidateFingerprint.activated, 0.03);
+        add(sourceFingerprint.manaEntryTapped, candidateFingerprint.manaEntryTapped, 0.09);
+        add(sourceFingerprint.manaSuspendDelayTurns, candidateFingerprint.manaSuspendDelayTurns, 0.10);
+        add(sourceFingerprint.manaUntapRestricted, candidateFingerprint.manaUntapRestricted, 0.10);
     } else if (sourceFingerprint.role === 'card_advantage_engine') {
         add(sourceFingerprint.recurring, candidateFingerprint.recurring, 0.25);
         // Whether the engine spends life is a central part of this role, not a minor
@@ -31586,6 +31653,82 @@ function runManaSearchIntentRegressionSuite() {
         check('source-focused-comparison-does-not-invent-unmatched-mechanical-evidence',
             unrelatedManaComparison.score === 0,
             JSON.stringify({ score: unrelatedManaComparison.score, breakdown: unrelatedManaComparison.graphDetail?.featureVector || null }));
+
+        const makeFastManaProfile = card => {
+            const effects = annotateEffectRepeatability(card, parseMTGEffect(card.oracle_text || '', card), card.oracle_text || '');
+            const roles = inferStrategicRoleProfile(card, effects, '').filter(role => role.role === 'fast_mana');
+            const fingerprint = buildStrategicRoleFingerprint(card, effects, roles);
+            return { roles, fingerprint, effects };
+        };
+        const fastManaSourceCard = {
+            name: 'Sol Ring', type_line: 'Artifact', mana_cost: '{1}', cmc: 1, mana_value: 1,
+            oracle_text: '{T}: Add {C}{C}.'
+        };
+        const fastManaVaultCard = {
+            name: 'Mana Vault', type_line: 'Artifact', mana_cost: '{1}', cmc: 1, mana_value: 1,
+            oracle_text: 'Mana Vault doesn\'t untap during your untap step.\n{T}: Add {C}{C}{C}.\nAt the beginning of your upkeep, you may pay {4}. If you do, untap Mana Vault.'
+        };
+        const fastManaGrimCard = {
+            name: 'Grim Monolith', type_line: 'Artifact', mana_cost: '{2}', cmc: 2, mana_value: 2,
+            oracle_text: 'Grim Monolith doesn\'t untap during your untap step.\n{T}: Add {C}{C}{C}.\n{4}: Untap Grim Monolith.'
+        };
+        const slowManaRockCard = {
+            name: 'Worn Powerstone', type_line: 'Artifact', mana_cost: '{3}', cmc: 3, mana_value: 3,
+            oracle_text: 'Worn Powerstone enters the battlefield tapped.\n{T}: Add {C}{C}.'
+        };
+        const fourManaRockCard = {
+            name: 'Ur-Golem\'s Eye', type_line: 'Artifact', mana_cost: '{4}', cmc: 4, mana_value: 4,
+            oracle_text: '{T}: Add {C}{C}.'
+        };
+        const delayedManaRockCard = {
+            name: 'Sol Talisman', type_line: 'Artifact', mana_cost: '', cmc: 0, mana_value: 0,
+            oracle_text: 'Suspend 3—{1}.\n{T}: Add {C}{C}.'
+        };
+        const fastManaSource = makeFastManaProfile(fastManaSourceCard);
+        const fastManaVault = makeFastManaProfile(fastManaVaultCard);
+        const fastManaGrim = makeFastManaProfile(fastManaGrimCard);
+        const slowManaRock = makeFastManaProfile(slowManaRockCard);
+        const fourManaRock = makeFastManaProfile(fourManaRockCard);
+        const delayedManaRock = makeFastManaProfile(delayedManaRockCard);
+        const fastManaRoleScore = candidate => calculateStrategicRoleScore(
+            fastManaSource.roles, candidate.roles, fastManaSource.fingerprint, candidate.fingerprint
+        );
+        const manaVaultRoleScore = fastManaRoleScore(fastManaVault);
+        const grimMonolithRoleScore = fastManaRoleScore(fastManaGrim);
+        const wornPowerstoneRoleScore = fastManaRoleScore(slowManaRock);
+        const urGolemsEyeRoleScore = fastManaRoleScore(fourManaRock);
+        const solTalismanRoleScore = fastManaRoleScore(delayedManaRock);
+        check('fast-mana-role-separates-early-burst-from-slower-mana-rocks',
+            fastManaSource.roles.length > 0 && fastManaVault.roles.length > 0 && fastManaGrim.roles.length > 0 &&
+            manaVaultRoleScore > wornPowerstoneRoleScore + 0.06 &&
+            grimMonolithRoleScore > wornPowerstoneRoleScore + 0.03 &&
+            manaVaultRoleScore > urGolemsEyeRoleScore + 0.06,
+            JSON.stringify({
+                manaVaultRoleScore, grimMonolithRoleScore, wornPowerstoneRoleScore,
+                urGolemsEyeRoleScore, solTalismanRoleScore,
+                fingerprints: {
+                    source: fastManaSource.fingerprint,
+                    manaVault: fastManaVault.fingerprint,
+                    wornPowerstone: slowManaRock.fingerprint,
+                    solTalisman: delayedManaRock.fingerprint
+                },
+                roleEvidence: {
+                    source: fastManaSource.roles[0]?.evidence,
+                    manaVault: fastManaVault.roles[0]?.evidence,
+                    wornPowerstone: slowManaRock.roles[0]?.evidence,
+                    solTalisman: delayedManaRock.roles[0]?.evidence
+                }
+            }));
+        check('fast-mana-role-records-entry-and-suspend-delays',
+            slowManaRock.fingerprint?.manaEntryTapped === true &&
+            delayedManaRock.fingerprint?.manaSuspendDelayTurns === 3 &&
+            fastManaSource.fingerprint?.manaEntryTapped === false &&
+            fastManaSource.fingerprint?.manaSuspendDelayTurns === 0,
+            JSON.stringify({
+                source: { enteredTapped: fastManaSource.fingerprint?.manaEntryTapped, suspend: fastManaSource.fingerprint?.manaSuspendDelayTurns },
+                worn: { enteredTapped: slowManaRock.fingerprint?.manaEntryTapped, suspend: slowManaRock.fingerprint?.manaSuspendDelayTurns },
+                talisman: { enteredTapped: delayedManaRock.fingerprint?.manaEntryTapped, suspend: delayedManaRock.fingerprint?.manaSuspendDelayTurns }
+            }));
 
         // The label linter iterates test cases whose highlight profiles depend on the global
         // currentSourceCard. It must not reuse a preceding test's source when checking Exact binds.
