@@ -1,6 +1,6 @@
-/* ManaSearch build 20261223-2010 */
+/* ManaSearch build 20261223-2020 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261223-2010';
+const MANASEARCH_APP_BUILD = '20261223-2020';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -5060,6 +5060,7 @@ function getAspectCandidateColors(effect) {
     return colors;
 }
 function highlightAspectEffectMatches(highlight, card, kind = null) {
+    const mode = ['variable', 'exact'].includes(highlight?.mode) ? highlight.mode : 'exact';
     const derived = deriveHighlightAspectKind(highlight);
     kind = kind || derived?.kind;
     const implicitAtomicMana = kind === 'mana' && !highlight.aspects && /^(?:\s*\{[wubrgc]\}\s*)+$/i.test(String(highlight.text || ''));
