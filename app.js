@@ -1,6 +1,6 @@
 /* ManaSearch build 20261224-0100 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261224-0125';
+const MANASEARCH_APP_BUILD = '20261224-0140';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -12759,8 +12759,28 @@ function buildHighlightIntentProfiles(highlights, sourceCard = currentSourceCard
                     const score = scoreHighlightEffectMatch(selectedEffect, sourceEffect, 'variable');
                     if (score > bestScore) { bestScore = score; bestMatch = sourceEffect; }
                 }
-                if (bestMatch && bestScore >= EXACT_HIGHLIGHT_EFFECT_MATCH_THRESHOLD && !focusedSourceEffects.includes(bestMatch)) {
-                    focusedSourceEffects.push(bestMatch);
+                if (bestMatch && bestScore >= EXACT_HIGHLIGHT_EFFECT_MATCH_THRESHOLD) {
+                    if (!focusedSourceEffects.includes(bestMatch)) focusedSourceEffects.push(bestMatch);
+                } else {
+                    // A source-backed selection is authoritative even when the parser's isolated
+                    // fragment cannot be aligned confidently to the richer full-clause atom (for
+                    // example, "lose 1 life" inherits its subject from "you draw a card and lose
+                    // 1 life"). Keep the selected atom, while borrowing grammatical context from
+                    // the best clause-level candidate so trigger/condition/cadence are not lost.
+                    const contextualSelection = {
+                        ...(bestMatch || {}),
+                        ...selectedEffect,
+                        raw: selectedEffect.raw || highlight.text,
+                        contextClause: String(group.parseText || group.sourceClauseText || group.contextText || ''),
+                        triggerProfile: bestMatch?.triggerProfile || selectedEffect.triggerProfile || null,
+                        conditionProfile: bestMatch?.conditionProfile || selectedEffect.conditionProfile || null,
+                        repeatabilityProfile: bestMatch?.repeatabilityProfile || selectedEffect.repeatabilityProfile || null,
+                        searchIntentContextOverride: Boolean(group.triggerIntentOverride)
+                    };
+                    if (!focusedSourceEffects.some(effect =>
+                        effect?.canonical?.function === contextualSelection.canonical?.function &&
+                        effect?.raw === contextualSelection.raw
+                    )) focusedSourceEffects.push(contextualSelection);
                 }
             }
         }
@@ -17363,6 +17383,15 @@ function runManaSearchRepeatabilityRegressionSuite({ log = true } = {}) {
         const arenaLiveIntent = getSearchIntent(phyrexianArena, arenaHighlights);
         const arenaIntentFunctions = arenaLiveIntent.parsedEffects.map(effect => effect?.canonical?.function).filter(Boolean);
         const arenaModel = buildSearchIntentPresentationModel(phyrexianArena, arenaHighlights);
+        const arenaHighlightProfiles = buildHighlightIntentProfiles(arenaHighlights, phyrexianArena, phyrexianArena.oracle_text);
+        const arenaFocusedFunctions = arenaHighlightProfiles.flatMap(profile => profile.recognizedEffects || [])
+            .map(effect => effect?.canonical?.function).filter(Boolean);
+        results.push({
+            id: 'focused-source-selection-preserves-each-selected-effect-when-fragment-alignment-is-ambiguous',
+            pass: arenaFocusedFunctions.includes('card_draw') && arenaFocusedFunctions.includes('lose_life') &&
+                arenaHighlightProfiles.some(profile => profile.focusedSourceSelection === true),
+            functions: arenaFocusedFunctions
+        });
         results.push({
             id: 'live-highlight-intent-retains-life-payment-as-a-scored-effect',
             pass: arenaIntentFunctions.includes('card_draw') && arenaIntentFunctions.includes('lose_life') &&
