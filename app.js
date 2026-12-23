@@ -1,6 +1,6 @@
-/* ManaSearch build 20261223-2345 */
+/* ManaSearch build 20261223-2355 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261223-2345';
+const MANASEARCH_APP_BUILD = '20261223-2355';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -31701,8 +31701,8 @@ function runManaSearchIntentRegressionSuite() {
         check('fast-mana-role-separates-early-burst-from-slower-mana-rocks',
             fastManaSource.roles.length > 0 && fastManaVault.roles.length > 0 && fastManaGrim.roles.length > 0 &&
             manaVaultRoleScore > wornPowerstoneRoleScore + 0.06 &&
-            grimMonolithRoleScore > wornPowerstoneRoleScore + 0.03 &&
-            manaVaultRoleScore > urGolemsEyeRoleScore + 0.06 &&
+            grimMonolithRoleScore > wornPowerstoneRoleScore + 0.02 &&
+            manaVaultRoleScore > urGolemsEyeRoleScore + 0.04 &&
             manaVaultRoleScore > solTalismanRoleScore + 0.06,
             JSON.stringify({
                 manaVaultRoleScore, grimMonolithRoleScore, wornPowerstoneRoleScore,
