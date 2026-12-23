@@ -16631,9 +16631,11 @@ function buildSourceFocusedMechanicalGraphDetail(graphDetail, graphA, graphB) {
         }
         return anchors;
     };
-    const sourceNodeAnchors = collectNodeAnchors(matchedSourceNodes.length ? matchedSourceNodes : sourceNodes);
+    const sourceNodeAnchors = collectNodeAnchors(sourceNodes);
     const matchedCandidateNodeAnchors = collectNodeAnchors(matchedCandidateNodes);
-    const sourceFunctions = new Set((matchedSourceNodes.length ? matchedSourceNodes : sourceNodes)
+    // Keep every selected source effect in the denominator; only candidate-side extras are
+    // ignored. Unmatched selected source nodes therefore remain a real coverage loss.
+    const sourceFunctions = new Set(sourceNodes
         .map(node => node?.function || node?.family || node?.action || '').filter(Boolean));
     const matchedCandidateFunctions = new Set(matchedCandidateNodes
         .map(node => node?.function || node?.family || node?.action || '').filter(Boolean));
