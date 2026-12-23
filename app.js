@@ -1,6 +1,6 @@
-/* ManaSearch build 20261223-1905 */
+/* ManaSearch build 20261223-1957 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261223-1905';
+const MANASEARCH_APP_BUILD = '20261223-1957';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -5072,7 +5072,10 @@ function highlightAspectEffectMatches(highlight, card, kind = null) {
     // A pure symbol selection is itself a value request: one selected {C} means one colorless mana.
     // Legacy highlights containing no such atomic selection remain untouched.
     if (kind === 'mana' && !highlight.aspects && (String(highlight.text || '').match(/\{[wubrgc]\}/gi) || []).length) {
-        aspects.mana.amount = { rule: 'exact', value: derived?.amount ?? null };
+        // Exact symbol highlights require the same output amount. Flexible highlights preserve
+        // the selected mana colors but allow a different amount, with a soft closeness preference
+        // applied below rather than an accidental exact-amount penalty.
+        aspects.mana.amount = { rule: highlight.mode === 'variable' ? 'any' : 'exact', value: derived?.amount ?? null };
         aspects.mana.color = { rule: 'same', colors: derived?.colors || [] };
     }
     const effects = getHighlightAspectCandidateEffects(card, kind);
@@ -5082,8 +5085,22 @@ function highlightAspectEffectMatches(highlight, card, kind = null) {
         let matches = true, score = 1, reason = '';
         const amountRule = kind === 'mana' ? aspects.mana.amount : aspects.quantity.amount;
         const amount = getAspectCandidateAmount(effect);
-        if (amountRule.rule !== 'auto' && amountRule.rule !== 'any') {
-            const target = amountRule.value ?? (derived?.amount ?? null);
+        const target = amountRule.value ?? (derived?.amount ?? null);
+        if (amountRule.rule === 'any' && kind === 'mana' && mode === 'variable' && target !== null) {
+            // Variable mana symbols are a soft amount preference, not an exact constraint.
+            // Retain a generous similarity floor so larger/smaller mana abilities remain valid
+            // mechanical alternatives while exact output amounts rank a little higher.
+            if (amount === null) {
+                matches = false;
+                score *= 0.65;
+                reason = 'Candidate mana output quantity is unknown';
+            } else if (amount !== target) {
+                const closeness = Math.max(0, 1 - Math.abs(amount - target) / Math.max(Math.abs(amount), Math.abs(target), 1));
+                matches = false;
+                score *= 0.55 + closeness * 0.45;
+                reason = `Mana output amount ${amount} differs from flexible target ${target}`;
+            }
+        } else if (amountRule.rule !== 'auto' && amountRule.rule !== 'any') {
             if (amount === null) {
                 matches = false;
                 score *= 0.18;
@@ -12503,7 +12520,7 @@ function buildHighlightIntentProfiles(highlights, sourceCard = currentSourceCard
                 effect.searchIntentContextOverride = Boolean(group.triggerIntentOverride);
                 const matchingHighlight = group.find(h => deriveHighlightAspectKind(h, sourceText) && (h.aspects || hasActiveHighlightAspects(h.aspects)));
                 if (matchingHighlight) effect.userAspects = normalizeHighlightAspects(matchingHighlight.aspects);
-                else { const atomicMana = group.find(h => /^(?:\s*\{[wubrgc]\}\s*)+$/i.test(String(h.text || '').trim())); if (atomicMana) { const derived = deriveHighlightAspectKind(atomicMana, sourceText); if (derived?.kind === 'mana') effect.userAspects = { mana: { amount: { rule: 'exact', value: derived.amount }, color: { rule: 'same', colors: derived.colors }, activation: { rule: 'auto' } } }; } }
+                else { const atomicMana = group.find(h => /^(?:\s*\{[wubrgc]\}\s*)+$/i.test(String(h.text || '').trim())); if (atomicMana) { const derived = deriveHighlightAspectKind(atomicMana, sourceText); if (derived?.kind === 'mana') effect.userAspects = { mana: { amount: { rule: atomicMana.mode === 'variable' ? 'any' : 'exact', value: derived.amount }, color: { rule: 'same', colors: derived.colors }, activation: { rule: 'auto' } } }; } }
             }
         });
         let canonicalFunctions = getCanonicalFunctions(parsedEffects);
@@ -31079,6 +31096,42 @@ function runManaSearchIntentRegressionSuite() {
         manualHighlights = [{ text: 'draw a card', field: 'oracle', mode: 'variable', origin: 'source', start, end: start + 'draw a card'.length, colorIndex: 0, attachedTo: null }];
         const flexible = buildSearchIntentPresentationModel(rhystic, manualHighlights);
         check('flexible-highlight-changes-match-guidance', flexible?.hasHighlight && flexible.highlightsView.some(h => h.mode === 'Flexible') && /Flexible highlights focus on matching mechanics even when wording differs/i.test(flexible.summary) && exact?.summary !== flexible?.summary && /Flexible spans allow the wording or numeric values to differ/i.test(flexible?.focusExplanation || ''), flexible?.summary || '');
+
+        // A bare mana-symbol selection must respect Exact vs Flexible. Flexible keeps the color
+        // request but treats the output amount as a soft preference; Exact still requires it.
+        const solRingMana = { name: 'Sol Ring', type_line: 'Artifact', oracle_text: '{T}: Add {C}{C}.' };
+        const manaVault = { name: 'Mana Vault', type_line: 'Artifact', oracle_text: '{T}: Add {C}{C}{C}.' };
+        const manaRing = { name: "Sisay's Ring", type_line: 'Artifact', oracle_text: '{T}: Add {C}{C}.' };
+        const manaText = '{C}{C}';
+        const manaStart = solRingMana.oracle_text.indexOf(manaText);
+        const makeManaHighlight = mode => ({
+            text: manaText, field: 'oracle', mode, origin: 'source',
+            start: manaStart, end: manaStart + manaText.length, attachedTo: null
+        });
+        const flexibleManaHighlight = makeManaHighlight('variable');
+        const exactManaHighlight = makeManaHighlight('exact');
+        const flexibleManaProfile = buildHighlightIntentProfiles([flexibleManaHighlight], solRingMana, solRingMana.oracle_text)[0];
+        const flexibleManaEffect = flexibleManaProfile?.recognizedEffects?.find(effect => effect?.action === 'add_mana');
+        const flexibleVaultAspect = highlightAspectEffectMatches({ text: manaText, mode: 'variable' }, manaVault, 'mana');
+        const exactVaultAspect = highlightAspectEffectMatches({ text: manaText, mode: 'exact' }, manaVault, 'mana');
+        const flexibleVaultScore = calculateHighlightIntentMatch(
+            [flexibleManaProfile], parseMTGEffect(manaVault.oracle_text), manaVault
+        );
+        const flexibleRingScore = calculateHighlightIntentMatch(
+            [flexibleManaProfile], parseMTGEffect(manaRing.oracle_text), manaRing
+        );
+        const exactManaProfile = buildHighlightIntentProfiles([exactManaHighlight], solRingMana, solRingMana.oracle_text)[0];
+        check('flexible-mana-highlight-does-not-create-an-exact-output-constraint',
+            flexibleManaProfile?.mode === 'variable' && flexibleManaEffect?.userAspects?.mana?.amount?.rule === 'any',
+            JSON.stringify({ mode: flexibleManaProfile?.mode, amountRule: flexibleManaEffect?.userAspects?.mana?.amount?.rule }));
+        check('flexible-mana-highlight-allows-different-output-amounts-with-soft-preference',
+            flexibleVaultAspect.applies && !flexibleVaultAspect.matches && flexibleVaultAspect.score > 0.75 &&
+            flexibleRingScore > flexibleVaultScore,
+            JSON.stringify({ flexibleVaultAspect, flexibleRingScore, flexibleVaultScore }));
+        check('exact-mana-highlight-still-requires-the-selected-output-amount',
+            exactManaProfile?.recognizedEffects?.find(effect => effect?.action === 'add_mana')?.userAspects?.mana?.amount?.rule === 'exact' &&
+            exactVaultAspect.applies && !exactVaultAspect.matches && exactVaultAspect.score <= 0.18,
+            JSON.stringify({ exactRule: exactManaProfile?.recognizedEffects?.find(effect => effect?.action === 'add_mana')?.userAspects?.mana?.amount?.rule, exactVaultAspect }));
 
         // A mixed Exact/Flexible group must retain the numeric ranking preference end-to-end.
         // This exercises real Oracle parsing, highlight grouping, candidate effect assignment,
