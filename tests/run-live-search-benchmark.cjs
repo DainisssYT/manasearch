@@ -174,6 +174,69 @@ async function main() {
       const payload = await page.evaluate(async () => {
       const report = await window.runLocalBenchmarkInApp();
       const diagnostics = window.ManaSearchDebug?.getSnapshot?.() || {};
+      const finiteScoreValue = value => Number.isFinite(Number(value)) ? Number(value) : null;
+      const scoreTrace = score => {
+        if (!score) return null;
+        const tier = Number.isInteger(score.mechanicRankingTier) ? score.mechanicRankingTier : null;
+        const tierPenalties = [0, 0.008, 0.020, 0.030, 0.045];
+        const rawOverall = Number.isFinite(score.unclampedSimilarityScore)
+          ? Number(score.unclampedSimilarityScore)
+          : (Number(score.similarityScore) || 0);
+        const breakdown = score.mechanicalBreakdown || {};
+        const evidence = score.rankingEvidence || {};
+        return {
+          overallSortScore: tier === null ? null : rawOverall - (tierPenalties[tier] ?? 0.045),
+          unclampedSimilarityScore: finiteScoreValue(score.unclampedSimilarityScore),
+          similarityScore: finiteScoreValue(score.similarityScore),
+          mechanicRankingTier: tier,
+          mechanicRankingTierLabel: score.mechanicRankingTierLabel || null,
+          mechanicTierPenalty: tier === null ? null : (tierPenalties[tier] ?? 0.045),
+          coreEvidenceScore: finiteScoreValue(score.coreEvidenceScore),
+          supportingEvidenceScore: finiteScoreValue(score.supportingEvidenceScore),
+          relevanceEvidenceScore: finiteScoreValue(score.relevanceEvidenceScore),
+          evidenceAgreement: finiteScoreValue(score.evidenceAgreement),
+          rankingRefinementSignal: finiteScoreValue(score.rankingRefinementSignal),
+          deterministicFunctionalAnchor: finiteScoreValue(score.deterministicFunctionalAnchor),
+          primaryEffectRankingBoost: finiteScoreValue(score.primaryEffectRankingBoost),
+          calibratedBlendScore: finiteScoreValue(score.calibratedBlendScore),
+          evidenceGate: finiteScoreValue(score.evidenceGate),
+          contradictionPenalty: finiteScoreValue(score.contradictionPenalty),
+          relatedConsensusGate: finiteScoreValue(score.relatedConsensusGate),
+          preCadenceSimilarityScore: finiteScoreValue(score.preCadenceSimilarityScore),
+          acquisitionCadenceMismatch: finiteScoreValue(score.acquisitionCadenceMismatch),
+          acquisitionCadenceRankFactor: finiteScoreValue(score.acquisitionCadenceRankFactor),
+          manaValueSimilarityScore: finiteScoreValue(score.manaValueSimilarityScore),
+          manaValueRankingBonus: finiteScoreValue(score.manaValueRankingBonus),
+          quantitativeConflictPenalty: finiteScoreValue(score.quantitativeConflictPenalty),
+          proximityScore: finiteScoreValue(score.proximityScore),
+          functionalSimilarityScore: finiteScoreValue(score.functionalSimilarityScore),
+          effectCoverageScore: finiteScoreValue(score.effectCoverageScore),
+          balancedEffectCoverage: finiteScoreValue(score.balancedEffectCoverage),
+          primaryEffectMatchScore: finiteScoreValue(score.primaryEffectMatchScore),
+          mechanicalConfidence: finiteScoreValue(score.mechanicalConfidence),
+          relationshipMismatch: finiteScoreValue(breakdown.relationshipMismatch ?? score.relationshipMismatch),
+          mechanicalBreakdown: {
+            rawScore: finiteScoreValue(breakdown.rawScore),
+            graphScore: finiteScoreValue(breakdown.graphScore),
+            graphSourceCoverage: finiteScoreValue(breakdown.graphSourceCoverage),
+            graphCandidateCoverage: finiteScoreValue(breakdown.graphCandidateCoverage),
+            graphBalancedCoverage: finiteScoreValue(breakdown.graphBalancedCoverage),
+            repeatabilityMismatch: finiteScoreValue(breakdown.repeatabilityMismatch),
+            relationshipMismatch: finiteScoreValue(breakdown.relationshipMismatch),
+            graphContradiction: finiteScoreValue(breakdown.graphContradiction),
+            explicitContrast: breakdown.explicitContrast || null
+          },
+          rankingEvidence: {
+            channelScore: finiteScoreValue(evidence.channelScore),
+            deterministicFunctionalAnchor: finiteScoreValue(evidence.deterministicFunctionalAnchor),
+            primaryEffectRankingBoost: finiteScoreValue(evidence.primaryEffectRankingBoost),
+            evidenceGate: finiteScoreValue(evidence.evidenceGate),
+            structuralTrusted: finiteScoreValue(evidence.structuralTrusted),
+            functionRole: finiteScoreValue(evidence.functionRole),
+            highlightBlendWeight: finiteScoreValue(evidence.highlightBlendWeight)
+          }
+        };
+      };
       return {
         report: {
           runId: report?.runId,
@@ -263,7 +326,7 @@ async function main() {
                 finalRanked: diagnostics.finalRankedNames?.size ?? diagnostics.finalRankedNames?.length ?? 0
               },
               timings: diagnostics.timings || null,
-              topRankedCandidates: (strict.rankedResults || []).slice(0, 25).map((rawName, index) => {
+              topRankedCandidates: (strict.rankedResults || []).slice(0, 60).map((rawName, index) => {
                 const name = typeof rawName === 'string' ? rawName : rawName?.name || '';
                 const key = String(name).trim().toLowerCase();
                 const score = strict.scoreByName instanceof Map
@@ -283,7 +346,8 @@ async function main() {
                   exactnessScore: score?.exactnessScore ?? null,
                   categoryScore: score?.categoryScore ?? null,
                   rankingIntent: score?.rankingIntent ?? null,
-                  rankingIntentRole: score?.rankingIntentRole ?? null
+                  rankingIntentRole: score?.rankingIntentRole ?? null,
+                  scoreTrace: scoreTrace(score)
                 };
               }),
               expectedCardEvidence: (item.expected || []).map(name => {
@@ -308,7 +372,8 @@ async function main() {
                     highlightIntentScore: score.highlightIntentScore ?? null,
                     exactnessScore: score.exactnessScore ?? null,
                     rankingIntent: score.rankingIntent ?? null,
-                    functionSemanticEvidence: score.functionSemanticEvidence ?? null
+                    functionSemanticEvidence: score.functionSemanticEvidence ?? null,
+                    scoreTrace: scoreTrace(score)
                   } : null,
                   stages: {
                     retrieved: contains(diagnostics.rawCandidateNames),
