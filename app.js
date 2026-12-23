@@ -1,6 +1,6 @@
-/* ManaSearch build 20261223-2335 */
+/* ManaSearch build 20261223-2345 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261223-2335';
+const MANASEARCH_APP_BUILD = '20261223-2345';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -11265,17 +11265,17 @@ function calculateStrategicRoleEvidenceSimilarity(sourceRole, candidateRole) {
             ? 0.5
             : (left === right ? 1 : 0);
         const fastManaFacets = [
-            [diceSimilarity(resources(sourceEvidence), resources(candidateEvidence)), 0.05],
-            [diceSimilarity(roleActions(sourceEvidence, sourceRole?.role, sharedGroup), roleActions(candidateEvidence, candidateRole?.role, sharedGroup)), 0.07],
-            [numericSimilarity(sourceEvidence.manaOutputAmounts, candidateEvidence.manaOutputAmounts), 0.16],
-            [diceSimilarity(sourceEvidence.manaOutputModes, candidateEvidence.manaOutputModes), 0.07],
-            [repeatabilityCompatibility(repeatabilityGroups(sourceEvidence), repeatabilityGroups(candidateEvidence), 'groups'), 0.07],
-            [repeatabilityCompatibility(repeatabilityKinds(sourceEvidence), repeatabilityKinds(candidateEvidence), 'kinds'), 0.05],
+            [diceSimilarity(resources(sourceEvidence), resources(candidateEvidence)), 0.04],
+            [diceSimilarity(roleActions(sourceEvidence, sourceRole?.role, sharedGroup), roleActions(candidateEvidence, candidateRole?.role, sharedGroup)), 0.05],
+            [numericSimilarity(sourceEvidence.manaOutputAmounts, candidateEvidence.manaOutputAmounts), 0.18],
+            [diceSimilarity(sourceEvidence.manaOutputModes, candidateEvidence.manaOutputModes), 0.05],
+            [repeatabilityCompatibility(repeatabilityGroups(sourceEvidence), repeatabilityGroups(candidateEvidence), 'groups'), 0.05],
+            [repeatabilityCompatibility(repeatabilityKinds(sourceEvidence), repeatabilityKinds(candidateEvidence), 'kinds'), 0.04],
             [diceSimilarity(activationCostParts(sourceEvidence), activationCostParts(candidateEvidence)), 0.05],
-            [numericSimilarity(printedManaValues(sourceEvidence), printedManaValues(candidateEvidence)), 0.15],
+            [numericSimilarity(printedManaValues(sourceEvidence), printedManaValues(candidateEvidence)), 0.28],
             [booleanSimilarity(sourceEvidence.manaEntryTapped, candidateEvidence.manaEntryTapped), 0.12],
-            [numericSimilarity([Number(sourceEvidence.manaSuspendDelayTurns) || 0], [Number(candidateEvidence.manaSuspendDelayTurns) || 0]), 0.12],
-            [booleanSimilarity(sourceEvidence.manaUntapRestricted, candidateEvidence.manaUntapRestricted), 0.09]
+            [numericSimilarity([Number(sourceEvidence.manaSuspendDelayTurns) || 0], [Number(candidateEvidence.manaSuspendDelayTurns) || 0]), 0.11],
+            [booleanSimilarity(sourceEvidence.manaUntapRestricted, candidateEvidence.manaUntapRestricted), 0.03]
         ];
         return Math.max(0, Math.min(1, fastManaFacets.reduce((sum, [score, weight]) => sum + score * weight, 0)));
     }
@@ -11583,17 +11583,17 @@ function roleFingerprintSimilarity(sourceFingerprint, candidateFingerprint) {
         }
     };
     if (sourceFingerprint.role === 'fast_mana') {
-        add(sourceFingerprint.manaPerActivation, candidateFingerprint.manaPerActivation, 0.22);
-        add(sourceFingerprint.manaOutputPerActivation, candidateFingerprint.manaOutputPerActivation, 0.08);
-        add(sourceFingerprint.manaOutputMode, candidateFingerprint.manaOutputMode, 0.10);
-        add(sourceFingerprint.activationManaMin, candidateFingerprint.activationManaMin, 0.04);
-        add(sourceFingerprint.activationManaMax, candidateFingerprint.activationManaMax, 0.04);
-        add(sourceFingerprint.cmc, candidateFingerprint.cmc, 0.16);
+        add(sourceFingerprint.manaPerActivation, candidateFingerprint.manaPerActivation, 0.24);
+        add(sourceFingerprint.manaOutputPerActivation, candidateFingerprint.manaOutputPerActivation, 0.10);
+        add(sourceFingerprint.manaOutputMode, candidateFingerprint.manaOutputMode, 0.08);
+        add(sourceFingerprint.activationManaMin, candidateFingerprint.activationManaMin, 0.03);
+        add(sourceFingerprint.activationManaMax, candidateFingerprint.activationManaMax, 0.03);
+        add(sourceFingerprint.cmc, candidateFingerprint.cmc, 0.25);
         add(sourceFingerprint.recurring, candidateFingerprint.recurring, 0.04);
         add(sourceFingerprint.activated, candidateFingerprint.activated, 0.03);
-        add(sourceFingerprint.manaEntryTapped, candidateFingerprint.manaEntryTapped, 0.09);
-        add(sourceFingerprint.manaSuspendDelayTurns, candidateFingerprint.manaSuspendDelayTurns, 0.10);
-        add(sourceFingerprint.manaUntapRestricted, candidateFingerprint.manaUntapRestricted, 0.10);
+        add(sourceFingerprint.manaEntryTapped, candidateFingerprint.manaEntryTapped, 0.08);
+        add(sourceFingerprint.manaSuspendDelayTurns, candidateFingerprint.manaSuspendDelayTurns, 0.09);
+        add(sourceFingerprint.manaUntapRestricted, candidateFingerprint.manaUntapRestricted, 0.03);
     } else if (sourceFingerprint.role === 'card_advantage_engine') {
         add(sourceFingerprint.recurring, candidateFingerprint.recurring, 0.25);
         // Whether the engine spends life is a central part of this role, not a minor
@@ -31702,7 +31702,8 @@ function runManaSearchIntentRegressionSuite() {
             fastManaSource.roles.length > 0 && fastManaVault.roles.length > 0 && fastManaGrim.roles.length > 0 &&
             manaVaultRoleScore > wornPowerstoneRoleScore + 0.06 &&
             grimMonolithRoleScore > wornPowerstoneRoleScore + 0.03 &&
-            manaVaultRoleScore > urGolemsEyeRoleScore + 0.06,
+            manaVaultRoleScore > urGolemsEyeRoleScore + 0.06 &&
+            manaVaultRoleScore > solTalismanRoleScore + 0.06,
             JSON.stringify({
                 manaVaultRoleScore, grimMonolithRoleScore, wornPowerstoneRoleScore,
                 urGolemsEyeRoleScore, solTalismanRoleScore,
