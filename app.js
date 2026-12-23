@@ -1,6 +1,6 @@
-/* ManaSearch build 20261223-2305 */
+/* ManaSearch build 20261223-2315 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261223-2305';
+const MANASEARCH_APP_BUILD = '20261223-2315';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -16615,13 +16615,47 @@ function buildSourceFocusedMechanicalGraphDetail(graphDetail, graphA, graphB) {
         ? Math.max(0, Math.min(1, exactFunctionMatchedWeight / sourceWeightTotal))
         : sourceCoverage;
 
+    const matchedPairs = (Array.isArray(graphDetail.matches) ? graphDetail.matches : [])
+        .filter(match => sourceNodes[Number(match?.i)] && candidateNodes[Number(match?.j)]);
+    const matchedSourceIndexes = new Set(matchedPairs.map(match => Number(match.i)));
+    const matchedCandidateIndexes = new Set(matchedPairs.map(match => Number(match.j)));
+    const matchedSourceNodes = [...matchedSourceIndexes].map(index => sourceNodes[index]).filter(Boolean);
+    const matchedCandidateNodes = [...matchedCandidateIndexes].map(index => candidateNodes[index]).filter(Boolean);
+    const collectNodeAnchors = nodes => {
+        const anchors = new Set();
+        for (const node of (nodes || [])) {
+            const values = node?.keywordAnchors instanceof Set
+                ? node.keywordAnchors
+                : (Array.isArray(node?.keywordAnchors) ? node.keywordAnchors : []);
+            values.forEach(value => anchors.add(value));
+        }
+        return anchors;
+    };
+    const sourceNodeAnchors = collectNodeAnchors(matchedSourceNodes.length ? matchedSourceNodes : sourceNodes);
+    const matchedCandidateNodeAnchors = collectNodeAnchors(matchedCandidateNodes);
+    const sourceFunctions = new Set((matchedSourceNodes.length ? matchedSourceNodes : sourceNodes)
+        .map(node => node?.function || node?.family || node?.action || '').filter(Boolean));
+    const matchedCandidateFunctions = new Set(matchedCandidateNodes
+        .map(node => node?.function || node?.family || node?.action || '').filter(Boolean));
     const originalFeatures = graphDetail.featureVector;
+    const unfocusedKeywordAnchorCoverage = Math.max(0, Math.min(1, Number(originalFeatures.keywordAnchorCoverage) || 0));
+    const unfocusedTypeCoverage = Math.max(0, Math.min(1, Number(originalFeatures.typeCoverage) || 0));
+    const focusedKeywordAnchorCoverage = sourceNodeAnchors.size && matchedCandidateNodeAnchors.size
+        ? compareMechanicalSets(sourceNodeAnchors, matchedCandidateNodeAnchors, unfocusedKeywordAnchorCoverage)
+        : unfocusedKeywordAnchorCoverage;
+    const focusedTypeCoverage = sourceFunctions.size && matchedCandidateFunctions.size
+        ? compareMechanicalSets(sourceFunctions, matchedCandidateFunctions, unfocusedTypeCoverage)
+        : unfocusedTypeCoverage;
     const featureVector = {
         ...originalFeatures,
-        // Preserve the original value explicitly for benchmark diagnostics.
+        // Preserve whole-card values explicitly for benchmark diagnostics.
         unfocusedCandidateCoverage: Number(originalFeatures.candidateCoverage) || 0,
+        unfocusedKeywordAnchorCoverage,
+        unfocusedTypeCoverage,
         candidateCoverage: sourceCoverage,
         balancedCoverage: sourceCoverage,
+        keywordAnchorCoverage: focusedKeywordAnchorCoverage,
+        typeCoverage: focusedTypeCoverage,
         exactFunctionCoverage: Math.max(
             Math.max(0, Math.min(1, Number(originalFeatures.exactFunctionCoverage) || 0)),
             focusedExactFunctionCoverage
@@ -31522,7 +31556,11 @@ function runManaSearchIntentRegressionSuite() {
             focusedManaComparison.graphDetail?.unfocusedCandidateCoverage < 0.30 &&
             focusedManaComparison.graphDetail?.candidateCoverage >= focusedManaComparison.graphDetail?.sourceCoverage - 0.02 &&
             focusedManaCoverage.balancedCoverage === focusedManaCoverage.sourceCoverage &&
-            focusedManaCoverage.balancedCoverage > fullManaCoverage.balancedCoverage,
+            focusedManaCoverage.balancedCoverage > fullManaCoverage.balancedCoverage &&
+            focusedManaComparison.graphDetail?.featureVector?.keywordAnchorCoverage >
+                focusedManaComparison.graphDetail?.featureVector?.unfocusedKeywordAnchorCoverage &&
+            focusedManaComparison.graphDetail?.featureVector?.typeCoverage >
+                focusedManaComparison.graphDetail?.featureVector?.unfocusedTypeCoverage,
             JSON.stringify({
                 fullScore: fullManaComparison.score,
                 focusedScore: focusedManaComparison.score,
