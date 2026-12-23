@@ -1,6 +1,6 @@
-/* ManaSearch build 20261223-2135 */
+/* ManaSearch build 20261223-2155 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261223-2135';
+const MANASEARCH_APP_BUILD = '20261223-2155';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -9751,10 +9751,12 @@ function normalizeRepeatabilityText(value) {
 
 function hasRepeatabilityTriggerContext(clause) {
     const text = String(clause || '').trim();
+    const hasActivatedAbilityCost = /(?:^|[.;]\\s*)[^.;]{1,180}:\\s*(?:add|draw|create|put|return|exile|search|destroy|tap|untap|gain|deal|discard|mill|counter)\\b/i.test(text);
     return Boolean(
         text && (
             parseTurnTimingProfile(text) ||
-            /\b(?:when|whenever)\b[^,;]{0,220},/i.test(text)
+            /\\b(?:when|whenever)\\b[^,;]{0,220},/i.test(text) ||
+            hasActivatedAbilityCost
         )
     );
 }
@@ -9764,7 +9766,7 @@ function isRepeatabilityResolutionContinuation(clause) {
     // These are grammatical follow-ups to an immediately preceding rule clause. A bare
     // "Draw a card." is deliberately excluded: it can be a separate standalone ability even
     // when it follows an upkeep-triggered ability in the same paragraph.
-    return /^(?:if you do\b|if you don't\b|unless you do\b|otherwise\b|then\b|you (?:lose|gain|pay|put|return|exile|discard|draw|create|deal|mill|scry|surveil|search|tap|untap)\b|that (?:player|card|creature|permanent|token)\b|its (?:controller|owner)\b)/i.test(text);
+    return /^(?:if you do\b|if you don't\b|unless you do\b|otherwise\b|then\b|you (?:lose|gain|pay|put|return|exile|discard|draw|create|deal|mill|scry|surveil|search|tap|untap)\b|(?:put|return|exile|discard|draw)\\s+(?:that|it|them|the card|those cards)\\b|that (?:player|card|creature|permanent|token)\b|its (?:controller|owner)\b)/i.test(text);
 }
 
 function findRepeatabilityContextClause(effectRaw, fullText) {
@@ -9850,7 +9852,8 @@ function inferEffectRepeatabilityProfile(card, effect, fullText = '') {
     const periodicTiming = timingProfile?.cadence === 'periodic';
     const delayedTiming = timingProfile?.cadence === 'delayed';
     const timingText = timingProfile?.timingText || '';
-    const activation = Boolean(effect.activationCost) || /(?:^|[.;]\s*)[^.;]*:\s*(?:add|draw|create|put|return|exile|search|destroy|tap|untap|gain|deal|discard|mill|counter)\b/i.test(raw);
+    const activationRule = /(?:^|[.;]\\s*)[^.;]{1,180}:\\s*(?:add|draw|create|put|return|exile|search|destroy|tap|untap|gain|deal|discard|mill|counter)\\b/i;
+    const activation = Boolean(effect.activationCost) || activationRule.test(raw) || activationRule.test(context);
     // Replacement effects (for example, doubling tokens or preventing damage) are continuous
     // rules modifications on permanents, not one-shot actions merely because their text lacks a
     // conventional "as long as" clause.
@@ -9912,13 +9915,17 @@ function inferEffectRepeatabilityProfile(card, effect, fullText = '') {
         // to one-shot merely because the partial record lacks its card type.
         kind = 'periodic_trigger';
         confidence = typeLine ? (timingProfile?.confidence || 0.96) : 0.90;
+    } else if (activation && isPermanent) {
+        // A delayed outcome can still belong to a repeatable activated ability. For example,
+        // Necropotence pays life to exile a card now and puts it into hand at the next end step.
+        // Classify the ability by its repeatable activation, not only by its delayed resolution.
+        kind = consumesSource ? 'single_use_activation' : 'repeatable_activation';
+        confidence = effect.activationCost ? 0.94 : 0.88;
     } else if (delayedTiming && (isPermanent || !typeLine)) {
-        // "Next upkeep/end step" creates a one-time delayed trigger, not a recurring engine.
+        // "Next upkeep/end step" creates a one-time delayed trigger when it is not the outcome
+        // of a repeatable activated ability.
         kind = 'delayed_trigger';
         confidence = timingProfile?.confidence || 0.86;
-    } else if (activation && isPermanent) {
-        kind = consumesSource ? 'single_use_activation' : 'repeatable_activation';
-        confidence = 0.88;
     } else if (isPermanent && (replacementEffect || staticAbilityText || /\b(?:as long as|while)\b/i.test(combined) || effect.isStatic === true) && !/\buntil end of turn\b/i.test(combined)) {
         kind = 'ongoing_static';
         confidence = replacementEffect ? 0.93 : 0.84;
@@ -17451,6 +17458,33 @@ function runManaSearchRepeatabilityRegressionSuite({ log = true } = {}) {
                 manaVaultUntapProfile.kind === 'periodic_trigger',
             context: manaVaultUntapContext,
             profile: manaVaultUntapProfile
+        });
+
+        // An activated ability may delay its output until a later end step. The acquisition
+        // remains repeatable because the player can pay and activate it again.
+        const necropotenceActivationOracle = 'Pay 1 life: Exile the top card of your library face down. Put that card into your hand at the beginning of the next end step.';
+        const necropotenceFollowup = 'Put that card into your hand at the beginning of the next end step.';
+        const necropotenceFollowupContext = findRepeatabilityContextClause(
+            necropotenceFollowup, necropotenceActivationOracle
+        );
+        const necropotenceFollowupEffect = {
+            action: 'draw',
+            raw: necropotenceFollowup,
+            contextClause: necropotenceFollowup,
+            canonical: { function: 'card_draw', params: { raw: necropotenceFollowup } }
+        };
+        const necropotenceFollowupProfile = inferEffectRepeatabilityProfile(
+            { name: 'Necropotence', type_line: 'Enchantment' },
+            necropotenceFollowupEffect,
+            necropotenceActivationOracle
+        );
+        results.push({
+            id: 'activated-card-acquisition-remains-repeatable-through-delayed-end-step',
+            pass: /pay 1 life: exile the top card/i.test(necropotenceFollowupContext) &&
+                necropotenceFollowupProfile.kind === 'repeatable_activation' &&
+                necropotenceFollowupProfile.cardLevelGroup === 'repeatable_engine',
+            context: necropotenceFollowupContext,
+            profile: necropotenceFollowupProfile
         });
 
         const independentLifeOracle = 'At the beginning of your upkeep, draw a card.\nYou lose 2 life.';
