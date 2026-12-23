@@ -1,6 +1,6 @@
-/* ManaSearch build 20261223-1957 */
+/* ManaSearch build 20261223-2010 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261223-1957';
+const MANASEARCH_APP_BUILD = '20261223-2010';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -12710,6 +12710,19 @@ function getFlexibleHighlightQuantityValues(profile = {}) {
     return values;
 }
 
+function getFlexibleHighlightManaOutputValues(profile = {}) {
+    const values = new Set();
+    for (const selectedText of (Array.isArray(profile?.variableTexts) ? profile.variableTexts : [])) {
+        const text = String(selectedText || '').toLowerCase();
+        if (/\b(?:x|one or more|any number of|up to|at least)\b/i.test(text)) continue;
+        // Count only colored/colorless output symbols. Tap symbols and numeric activation costs
+        // are intentionally ignored because they aren't mana produced by the ability.
+        const symbols = text.match(/\{[wubrgc]\}/gi) || [];
+        if (symbols.length) values.add(symbols.length);
+    }
+    return values;
+}
+
 function calculateHighlightIntentMatch(profiles, candidateEffects, candidateCard = null) {
     if (!profiles?.length) return 0;
     const safeEffects = Array.isArray(candidateEffects) ? candidateEffects : [];
@@ -12760,6 +12773,37 @@ function calculateHighlightIntentMatch(profiles, candidateEffects, candidateCard
                 if (quantityFits.length) {
                     const quantityFit = quantityFits.reduce((sum, value) => sum + value, 0) / quantityFits.length;
                     structuralScore = clamp01(structuralScore * 0.90 + quantityFit * 0.10);
+                }
+            }
+
+            // Mana-symbol highlights need their own cross-card quantity target: canonical mana
+            // quantity is land-drop-adjusted, while a selected "{C}{C}" phrase describes printed
+            // output. Compare the selected symbol count against each paired candidate ability's
+            // actual mana output so candidate-local assignment normalization cannot erase it.
+            const selectedFlexibleManaValues = getFlexibleHighlightManaOutputValues(profile);
+            if (selectedFlexibleManaValues.size && assignment.matches.length) {
+                const manaOutputFits = [];
+                for (const [sourceIndex, candidateIndex] of assignment.matches) {
+                    const sourceEffect = sourceEffects[sourceIndex];
+                    const candidateEffect = safeEffects[candidateIndex];
+                    const sourceFunction = sourceEffect?.canonical?.function || '';
+                    if (sourceFunction !== 'mana_ability' && sourceEffect?.action !== 'add_mana') continue;
+                    const candidateFunction = candidateEffect?.canonical?.function || '';
+                    if (candidateFunction !== 'mana_ability' && candidateEffect?.action !== 'add_mana') continue;
+                    const candidateAmount = getAspectCandidateAmount(candidateEffect);
+                    if (!Number.isFinite(candidateAmount)) continue;
+                    const fits = [...selectedFlexibleManaValues].map(target => {
+                        return highlightQuantitySimilarity(
+                            { kind: 'fixed', value: target },
+                            { kind: 'fixed', value: candidateAmount },
+                            'variable'
+                        );
+                    });
+                    if (fits.length) manaOutputFits.push(Math.max(...fits));
+                }
+                if (manaOutputFits.length) {
+                    const manaOutputFit = manaOutputFits.reduce((sum, value) => sum + value, 0) / manaOutputFits.length;
+                    structuralScore = clamp01(structuralScore * 0.90 + manaOutputFit * 0.10);
                 }
             }
 
