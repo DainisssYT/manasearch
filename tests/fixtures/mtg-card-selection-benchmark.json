@@ -1,0 +1,490 @@
+{
+  "schemaVersion": 1,
+  "title": "ManaSearch Card-Selection Benchmark",
+  "curatedOn": "2026-11-30",
+  "purpose": "A manually labeled pairwise benchmark for effects that select, filter, inspect, or arrange cards from a library. It distinguishes card selection from raw card draw, milling, and graveyard recursion. Development and held-out splits are card-disjoint so the held-out cases can evaluate a scorer without tuning against those examples.",
+  "selectionDefinition": "A positive card-selection match deliberately exposes candidate cards from a library (for example via look-at-top, scry, surveil, or a type-restricted reveal) and lets the player choose, filter, keep, bottom, or graveyard-place cards. Merely drawing an unspecified number of cards, milling cards without a keep choice, or retrieving a card already in the graveyard is not enough.",
+  "splits": [
+    {
+      "id": "development",
+      "meaning": "Two development cases for top-card selection and top-deck ordering. Use these for scorer iteration and diagnosis."
+    },
+    {
+      "id": "held-out",
+      "meaning": "Two card-disjoint cases for restricted top-five selection and surveil/filter effects. Keep these out of scorer tuning and use them only for held-out evaluation."
+    }
+  ],
+  "labels": [
+    {
+      "id": "card-selection",
+      "meaning": "Positive: the card exposes candidate cards from a library and lets the player choose, filter, keep, reorder, bottom, or otherwise decide which remain available."
+    },
+    {
+      "id": "hard-negative",
+      "meaning": "Negative: the card performs a neighboring action but does not itself select/filter cards from the library."
+    }
+  ],
+  "hardNegativeKinds": [
+    {
+      "id": "raw-draw",
+      "meaning": "Adds cards to hand without revealing or choosing from a candidate set."
+    },
+    {
+      "id": "mill",
+      "meaning": "Moves cards from a library to a graveyard without a keep/selection choice."
+    },
+    {
+      "id": "graveyard-recursion",
+      "meaning": "Returns or reuses cards that are already in a graveyard instead of selecting cards from a library."
+    }
+  ],
+  "evaluationContract": {
+    "unit": "one source-card/candidate-card pair",
+    "positiveLabel": "card-selection",
+    "negativeLabel": "hard-negative",
+    "primaryMetric": "fraction of positive-vs-hard-negative pairs where the positive score is higher; exact ties count as one-half",
+    "splitField": "split",
+    "holdoutSplit": "held-out",
+    "guidance": "A scorer adapter can flatten each case into six source/candidate pairs using sourceCardId and candidates[].cardId. Evaluate development and held-out results separately; do not tune thresholds or labels using held-out outcomes."
+  },
+  "cards": [
+    {
+      "id": "impulse",
+      "name": "Impulse",
+      "typeLine": "Instant",
+      "oracleText": "Look at the top four cards of your library. Put one of them into your hand and the rest on the bottom of your library in any order.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Impulse%22"
+    },
+    {
+      "id": "anticipate",
+      "name": "Anticipate",
+      "typeLine": "Instant",
+      "oracleText": "Look at the top three cards of your library. Put one of them into your hand and the rest on the bottom of your library in any order.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Anticipate%22"
+    },
+    {
+      "id": "telling-time",
+      "name": "Telling Time",
+      "typeLine": "Instant",
+      "oracleText": "Look at the top three cards of your library. Put one of them into your hand, one on top of your library, and one on the bottom of your library.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Telling%20Time%22"
+    },
+    {
+      "id": "dig-through-time",
+      "name": "Dig Through Time",
+      "typeLine": "Instant",
+      "oracleText": "Delve. Look at the top seven cards of your library. Put two of them into your hand and the rest on the bottom of your library in any order.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Dig%20Through%20Time%22"
+    },
+    {
+      "id": "concentrate",
+      "name": "Concentrate",
+      "typeLine": "Sorcery",
+      "oracleText": "Draw three cards.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Concentrate%22"
+    },
+    {
+      "id": "tome-scour",
+      "name": "Tome Scour",
+      "typeLine": "Sorcery",
+      "oracleText": "Target player mills five cards.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Tome%20Scour%22"
+    },
+    {
+      "id": "regrowth",
+      "name": "Regrowth",
+      "typeLine": "Sorcery",
+      "oracleText": "Return target card from your graveyard to your hand.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Regrowth%22"
+    },
+    {
+      "id": "ponder",
+      "name": "Ponder",
+      "typeLine": "Sorcery",
+      "oracleText": "Look at the top three cards of your library, then put them back in any order. You may shuffle. Draw a card.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Ponder%22"
+    },
+    {
+      "id": "preordain",
+      "name": "Preordain",
+      "typeLine": "Sorcery",
+      "oracleText": "Scry 2, then draw a card.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Preordain%22"
+    },
+    {
+      "id": "serum-visions",
+      "name": "Serum Visions",
+      "typeLine": "Sorcery",
+      "oracleText": "Draw a card, then scry 2.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Serum%20Visions%22"
+    },
+    {
+      "id": "sleight-of-hand",
+      "name": "Sleight of Hand",
+      "typeLine": "Sorcery",
+      "oracleText": "Look at the top two cards of your library. Put one of them into your hand and the other on the bottom of your library.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Sleight%20of%20Hand%22"
+    },
+    {
+      "id": "divination",
+      "name": "Divination",
+      "typeLine": "Sorcery",
+      "oracleText": "Draw two cards.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Divination%22"
+    },
+    {
+      "id": "mind-sculpt",
+      "name": "Mind Sculpt",
+      "typeLine": "Sorcery",
+      "oracleText": "Target player mills seven cards.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Mind%20Sculpt%22"
+    },
+    {
+      "id": "eternal-witness",
+      "name": "Eternal Witness",
+      "typeLine": "Creature — Human Shaman",
+      "oracleText": "When Eternal Witness enters, you may return target card from your graveyard to your hand.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Eternal%20Witness%22"
+    },
+    {
+      "id": "oath-of-nissa",
+      "name": "Oath of Nissa",
+      "typeLine": "Legendary Enchantment",
+      "oracleText": "When Oath of Nissa enters, look at the top three cards of your library. You may reveal a creature, land, or planeswalker card from among them and put it into your hand. Put the rest on the bottom of your library in any order.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Oath%20of%20Nissa%22"
+    },
+    {
+      "id": "commune-with-nature",
+      "name": "Commune with Nature",
+      "typeLine": "Sorcery",
+      "oracleText": "Look at the top five cards of your library. You may reveal a creature card from among them and put it into your hand. Put the rest on the bottom of your library in any order.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Commune%20with%20Nature%22"
+    },
+    {
+      "id": "gather-the-pack",
+      "name": "Gather the Pack",
+      "typeLine": "Sorcery",
+      "oracleText": "Look at the top five cards of your library. You may reveal a creature card from among them and put it into your hand. Put the rest into your graveyard. Spell mastery — If there are two or more instant and/or sorcery cards in your graveyard, you may reveal two creature cards from among those five cards and put them into your hand instead of one.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Gather%20the%20Pack%22"
+    },
+    {
+      "id": "once-upon-a-time",
+      "name": "Once Upon a Time",
+      "typeLine": "Instant",
+      "oracleText": "If this is the first spell you've cast this game, you may cast this spell without paying its mana cost. Look at the top five cards of your library. You may reveal a creature or land card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Once%20Upon%20a%20Time%22"
+    },
+    {
+      "id": "harmonize",
+      "name": "Harmonize",
+      "typeLine": "Sorcery",
+      "oracleText": "Draw three cards.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Harmonize%22"
+    },
+    {
+      "id": "glimpse-the-unthinkable",
+      "name": "Glimpse the Unthinkable",
+      "typeLine": "Sorcery",
+      "oracleText": "Target player mills ten cards.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Glimpse%20the%20Unthinkable%22"
+    },
+    {
+      "id": "bala-ged-recovery",
+      "name": "Bala Ged Recovery",
+      "typeLine": "Sorcery",
+      "oracleText": "Return target card from your graveyard to your hand.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Bala%20Ged%20Recovery%22"
+    },
+    {
+      "id": "consider",
+      "name": "Consider",
+      "typeLine": "Instant",
+      "oracleText": "Surveil 1, then draw a card.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Consider%22"
+    },
+    {
+      "id": "omen-of-the-sea",
+      "name": "Omen of the Sea",
+      "typeLine": "Enchantment",
+      "oracleText": "When Omen of the Sea enters, scry 2. {2}{U}, Sacrifice Omen of the Sea: Draw two cards.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Omen%20of%20the%20Sea%22"
+    },
+    {
+      "id": "otherworldly-gaze",
+      "name": "Otherworldly Gaze",
+      "typeLine": "Instant",
+      "oracleText": "Look at the top three cards of your library. Put any number of them into your graveyard and the rest back on top of your library in any order. Flashback {1}{U}.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Otherworldly%20Gaze%22"
+    },
+    {
+      "id": "augur-of-bolas",
+      "name": "Augur of Bolas",
+      "typeLine": "Creature — Merfolk Wizard",
+      "oracleText": "When Augur of Bolas enters, look at the top three cards of your library. You may reveal an instant or sorcery card from among them and put it into your hand. Put the rest on the bottom of your library in any order.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Augur%20of%20Bolas%22"
+    },
+    {
+      "id": "inspiration",
+      "name": "Inspiration",
+      "typeLine": "Instant",
+      "oracleText": "Target player draws two cards.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Inspiration%22"
+    },
+    {
+      "id": "maddening-cacophony",
+      "name": "Maddening Cacophony",
+      "typeLine": "Sorcery",
+      "oracleText": "Each opponent mills eight cards. If this spell was kicked, each opponent mills half their library, rounded up instead.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Maddening%20Cacophony%22"
+    },
+    {
+      "id": "sevinne-reclamation",
+      "name": "Sevinne's Reclamation",
+      "typeLine": "Sorcery",
+      "oracleText": "Return target permanent card with mana value 3 or less from your graveyard to the battlefield. If this spell was cast from a graveyard, you may copy this spell and choose a new target for the copy.",
+      "sourceUrl": "https://scryfall.com/search?q=!%22Sevinne's%20Reclamation%22"
+    }
+  ],
+  "cases": [
+    {
+      "id": "development-top-four-filtering",
+      "split": "development",
+      "sourceCardId": "impulse",
+      "queryGoal": "Find effects that inspect a limited group of cards from the library and let the player choose a card, rather than simply drawing, milling, or recovering a card already in the graveyard.",
+      "selectionMethod": "look-at-top-and-choose",
+      "rationale": "Impulse explicitly examines the top four cards and chooses one for hand. Comparable selection effects may inspect a different number of cards, choose a different number, or leave unchosen cards in a different zone.",
+      "candidates": [
+        {
+          "cardId": "anticipate",
+          "label": "card-selection",
+          "negativeKind": null,
+          "expectedRank": 1,
+          "rationale": "Looks at the top three cards and chooses one for hand, matching Impulse's direct top-of-library selection and bottoming the rest."
+        },
+        {
+          "cardId": "telling-time",
+          "label": "card-selection",
+          "negativeKind": null,
+          "expectedRank": 2,
+          "rationale": "Chooses one of the top three cards for hand and deliberately places the other two on top and bottom, preserving explicit selection."
+        },
+        {
+          "cardId": "dig-through-time",
+          "label": "card-selection",
+          "negativeKind": null,
+          "expectedRank": 3,
+          "rationale": "Examines seven cards and selects two for hand; delve changes the cost but the core library-selection action remains."
+        },
+        {
+          "cardId": "concentrate",
+          "label": "hard-negative",
+          "negativeKind": "raw-draw",
+          "expectedRank": 4,
+          "rationale": "Draws three cards without inspecting a candidate group or choosing among the top cards; this is raw card draw, not selection."
+        },
+        {
+          "cardId": "tome-scour",
+          "label": "hard-negative",
+          "negativeKind": "mill",
+          "expectedRank": 5,
+          "rationale": "Moves the top five cards directly into a player's graveyard without choosing any card to keep."
+        },
+        {
+          "cardId": "regrowth",
+          "label": "hard-negative",
+          "negativeKind": "graveyard-recursion",
+          "expectedRank": 6,
+          "rationale": "Returns a card that is already in the graveyard to hand; it does not inspect or select from the library."
+        }
+      ],
+      "expectedOrder": [
+        "anticipate",
+        "telling-time",
+        "dig-through-time",
+        "concentrate",
+        "tome-scour",
+        "regrowth"
+      ]
+    },
+    {
+      "id": "development-top-deck-ordering",
+      "split": "development",
+      "sourceCardId": "ponder",
+      "queryGoal": "Find card-selection effects that filter or arrange the top of the library, distinguishing them from unfiltered draw, milling, and graveyard recovery.",
+      "selectionMethod": "look-at-top-reorder-or-scry",
+      "rationale": "Ponder examines the top three cards, allows their order to be changed or shuffled, and then draws. Selection alternatives can use scry or inspect a smaller set, even when they do not use identical wording.",
+      "candidates": [
+        {
+          "cardId": "sleight-of-hand",
+          "label": "card-selection",
+          "negativeKind": null,
+          "expectedRank": 1,
+          "rationale": "Looks at the top two cards and chooses one for hand, a direct card-selection effect even though it does not reorder the entire group."
+        },
+        {
+          "cardId": "preordain",
+          "label": "card-selection",
+          "negativeKind": null,
+          "expectedRank": 2,
+          "rationale": "Scry 2 chooses which top cards to keep or bottom before drawing, providing explicit filtering and top-deck control."
+        },
+        {
+          "cardId": "serum-visions",
+          "label": "card-selection",
+          "negativeKind": null,
+          "expectedRank": 3,
+          "rationale": "Draws a card then scries two, selecting which cards remain on top; the ordering differs but it retains the source's library-filtering role."
+        },
+        {
+          "cardId": "divination",
+          "label": "hard-negative",
+          "negativeKind": "raw-draw",
+          "expectedRank": 4,
+          "rationale": "Draws two cards without looking at or filtering a group of library cards."
+        },
+        {
+          "cardId": "mind-sculpt",
+          "label": "hard-negative",
+          "negativeKind": "mill",
+          "expectedRank": 5,
+          "rationale": "Mills seven cards from a player's library without selecting a card to keep or arrange."
+        },
+        {
+          "cardId": "eternal-witness",
+          "label": "hard-negative",
+          "negativeKind": "graveyard-recursion",
+          "expectedRank": 6,
+          "rationale": "Its enters ability retrieves a card from the graveyard to hand; it does not select or filter cards from the library."
+        }
+      ],
+      "expectedOrder": [
+        "sleight-of-hand",
+        "preordain",
+        "serum-visions",
+        "divination",
+        "mind-sculpt",
+        "eternal-witness"
+      ]
+    },
+    {
+      "id": "held-out-restricted-top-five-selection",
+      "split": "held-out",
+      "sourceCardId": "oath-of-nissa",
+      "queryGoal": "Find effects that inspect the top of the library and select cards that meet a type restriction, not cards that simply draw, mill, or recur.",
+      "selectionMethod": "restricted-top-card-selection",
+      "rationale": "Oath of Nissa selects a creature, land, or planeswalker from the top three cards. Similar effects may use a larger look window or a narrower eligible card type, while still making a deliberate choice from revealed library cards.",
+      "candidates": [
+        {
+          "cardId": "commune-with-nature",
+          "label": "card-selection",
+          "negativeKind": null,
+          "expectedRank": 1,
+          "rationale": "Looks at five cards and selects a creature for hand, directly matching Oath's restricted top-of-library selection."
+        },
+        {
+          "cardId": "once-upon-a-time",
+          "label": "card-selection",
+          "negativeKind": null,
+          "expectedRank": 2,
+          "rationale": "Selects a creature or land from the top five for hand; its free-first-spell condition changes availability, not the selection role."
+        },
+        {
+          "cardId": "gather-the-pack",
+          "label": "card-selection",
+          "negativeKind": null,
+          "expectedRank": 3,
+          "rationale": "Selects one or conditionally two creatures from the top five for hand; sending unchosen cards to the graveyard does not remove its selection action."
+        },
+        {
+          "cardId": "harmonize",
+          "label": "hard-negative",
+          "negativeKind": "raw-draw",
+          "expectedRank": 4,
+          "rationale": "Draws three cards without revealing, filtering, or choosing among a group from the top of the library."
+        },
+        {
+          "cardId": "glimpse-the-unthinkable",
+          "label": "hard-negative",
+          "negativeKind": "mill",
+          "expectedRank": 5,
+          "rationale": "Moves ten cards from a player's library to the graveyard without selecting an eligible card for hand."
+        },
+        {
+          "cardId": "bala-ged-recovery",
+          "label": "hard-negative",
+          "negativeKind": "graveyard-recursion",
+          "expectedRank": 6,
+          "rationale": "Returns a card already in the graveyard to hand; it does not inspect or choose among cards in the library."
+        }
+      ],
+      "expectedOrder": [
+        "commune-with-nature",
+        "once-upon-a-time",
+        "gather-the-pack",
+        "harmonize",
+        "glimpse-the-unthinkable",
+        "bala-ged-recovery"
+      ]
+    },
+    {
+      "id": "held-out-surveil-and-selection",
+      "split": "held-out",
+      "sourceCardId": "consider",
+      "queryGoal": "Find effects that selectively inspect, keep, reorder, or filter library cards, while rejecting raw draw, mill-only, and graveyard-recursion effects.",
+      "selectionMethod": "surveil-scry-and-filter",
+      "rationale": "Consider combines surveil with a draw. Selection alternatives may use scry, inspect top cards for a restricted hit, or put unwanted cards into the graveyard while retaining control over what stays available.",
+      "candidates": [
+        {
+          "cardId": "omen-of-the-sea",
+          "label": "card-selection",
+          "negativeKind": null,
+          "expectedRank": 1,
+          "rationale": "Scry 2 lets the player choose which cards stay on top or go to the bottom before drawing, closely matching Consider's filtering role."
+        },
+        {
+          "cardId": "augur-of-bolas",
+          "label": "card-selection",
+          "negativeKind": null,
+          "expectedRank": 2,
+          "rationale": "Inspects the top three and conditionally selects an instant or sorcery for hand, using a narrower type filter."
+        },
+        {
+          "cardId": "otherworldly-gaze",
+          "label": "card-selection",
+          "negativeKind": null,
+          "expectedRank": 3,
+          "rationale": "Inspects the top three and chooses which remain on top versus move to the graveyard; it filters the library even though it does not draw immediately."
+        },
+        {
+          "cardId": "inspiration",
+          "label": "hard-negative",
+          "negativeKind": "raw-draw",
+          "expectedRank": 4,
+          "rationale": "Draws two cards without looking at or choosing among a set of top-library cards."
+        },
+        {
+          "cardId": "maddening-cacophony",
+          "label": "hard-negative",
+          "negativeKind": "mill",
+          "expectedRank": 5,
+          "rationale": "Mills a fixed number of cards, or half a library when kicked, without a keep/selection decision."
+        },
+        {
+          "cardId": "sevinne-reclamation",
+          "label": "hard-negative",
+          "negativeKind": "graveyard-recursion",
+          "expectedRank": 6,
+          "rationale": "Returns a low-mana-value permanent from the graveyard to the battlefield; this is recursion from a known zone, not library selection."
+        }
+      ],
+      "expectedOrder": [
+        "omen-of-the-sea",
+        "augur-of-bolas",
+        "otherworldly-gaze",
+        "inspiration",
+        "maddening-cacophony",
+        "sevinne-reclamation"
+      ]
+    }
+  ]
+}

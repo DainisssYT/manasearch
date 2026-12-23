@@ -1,6 +1,6 @@
-/* ManaSearch build 20261129-1636 */
+/* ManaSearch build 20261224-0100 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261129-1636';
+const MANASEARCH_APP_BUILD = '20261224-0230';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -2109,6 +2109,55 @@ const BENCHMARK_HISTORY_KEY = 'manamatch_benchmark_last_run';
  */
 function createBenchmarkScoreSnapshot(card) {
     if (!card || typeof card === 'string') return null;
+    const compactEffectTrace = effects => (Array.isArray(effects) ? effects : []).slice(0, 16).map(effect => {
+        const canonical = effect?.canonical || {};
+        const params = canonical.params || {};
+        const repeatability = effect?.repeatabilityProfile || params.repeatabilityProfile || null;
+        const activation = effect?.activationCost || params.activationCost || null;
+        return {
+            function: canonical.function || effect?.function || null,
+            action: effect?.action || params.action || null,
+            raw: effect?.raw || params.raw || null,
+            parentRuleText: effect?.parentRuleText || null,
+            contextClause: effect?.contextClause || null,
+            triggerConditionText: effect?.triggerConditionText || null,
+            triggerProfile: effect?.triggerProfile || params.triggerProfile || null,
+            repeatabilityProfile: repeatability ? {
+                kind: repeatability.kind || null,
+                group: repeatability.group || null,
+                cardLevelGroup: repeatability.cardLevelGroup || null,
+                confidence: Number.isFinite(Number(repeatability.confidence)) ? Number(repeatability.confidence) : null,
+                timingText: repeatability.timingText || null,
+                eventText: repeatability.eventText || null,
+                context: repeatability.context || null
+            } : null,
+            importance: Number.isFinite(Number(effect?.importance)) ? Number(effect.importance) : null,
+            isPrimary: effect?.isPrimary === true,
+            isCostEffect: effect?.isCostEffect === true || params.isCostEffect === true,
+            isStatic: effect?.isStatic === true || params.isStatic === true,
+            activationCost: activation ? {
+                raw: activation.raw || null,
+                parts: Array.isArray(activation.parts) ? activation.parts.slice(0, 12) : [],
+                manaMin: activation.manaMin ?? null,
+                manaMax: activation.manaMax ?? null
+            } : null,
+            restriction: effect?.restriction || params.restriction || null,
+            condition: effect?.condition || params.condition || null,
+            quantity: effect?.quantity ?? params.quantity ?? null,
+            amount: effect?.amount ?? params.amount ?? null,
+            manaOutputAmount: effect?.manaOutputAmount ?? params.manaOutputAmount ?? null,
+            manaNetAmount: effect?.manaNetAmount ?? params.manaNetAmount ?? null,
+            object: effect?.object || params.object || null,
+            from: effect?.from || params.from || null,
+            to: effect?.to || params.to || null
+        };
+    });
+    const roleProfile = Array.isArray(card.roleProfile) ? card.roleProfile.map(role => ({
+        role: role?.role || null,
+        group: role?.group || null,
+        score: role?.score ?? null,
+        anchors: Array.isArray(role?.anchors) ? role.anchors.slice(0, 12) : []
+    })) : [];
     return {
         mechanicalScore: card.mechanicalScore ?? null,
         contextScore: card.contextScore ?? null,
@@ -2119,6 +2168,10 @@ function createBenchmarkScoreSnapshot(card) {
         exactnessScore: card.exactnessScore ?? null,
         categoryScore: card.categoryScore ?? null,
         roleScore: card.roleScore ?? null,
+        roleProfile,
+        roleFingerprint: card._strategicRoleFingerprint ?? null,
+        sourceEffectTrace: compactEffectTrace(card._mechanicalReferenceEffects),
+        candidateEffectTrace: compactEffectTrace(card._parsedEffects),
         highlightIntentScore: card.highlightIntentScore ?? null,
         functionalSimilarityScore: card.functionalSimilarityScore ?? null,
         effectCoverageScore: card.effectCoverageScore ?? null,
@@ -2132,7 +2185,22 @@ function createBenchmarkScoreSnapshot(card) {
         similarityBeforeCadenceAdjustment: card.similarityBeforeCadenceAdjustment ?? card.preCadenceSimilarityScore ?? null,
         calibratedBlendScore: card.calibratedBlendScore ?? null,
         mechanicalConfidence: card.mechanicalConfidence ?? null,
-        mechanicalBreakdown: card.mechanicalBreakdown ? { relationshipMismatch: card.mechanicalBreakdown.relationshipMismatch ?? null } : null,
+        mechanicalBreakdown: card.mechanicalBreakdown ? {
+            score: card.mechanicalBreakdown.score ?? null,
+            rawScore: card.mechanicalBreakdown.rawScore ?? null,
+            structuralScore: card.mechanicalBreakdown.structuralScore ?? null,
+            graphScore: card.mechanicalBreakdown.graphScore ?? null,
+            graphSourceCoverage: card.mechanicalBreakdown.graphSourceCoverage ?? null,
+            graphCandidateCoverage: card.mechanicalBreakdown.graphCandidateCoverage ?? null,
+            graphBalancedCoverage: card.mechanicalBreakdown.graphBalancedCoverage ?? null,
+            repeatabilityMismatch: card.mechanicalBreakdown.repeatabilityMismatch ?? null,
+            repeatabilityFactor: card.mechanicalBreakdown.repeatabilityFactor ?? null,
+            relationshipMismatch: card.mechanicalBreakdown.relationshipMismatch ?? null,
+            relationshipFactor: card.mechanicalBreakdown.relationshipFactor ?? null,
+            graphContradiction: card.mechanicalBreakdown.graphContradiction ?? null,
+            graphMatches: Array.isArray(card.mechanicalBreakdown.graphMatches) ? card.mechanicalBreakdown.graphMatches.slice(0, 16) : [],
+            explicitContrast: card.mechanicalBreakdown.explicitContrast ?? null
+        } : null,
         evidenceGate: card.evidenceGate ?? card.rankingEvidence?.evidenceGate ?? null,
         strategicRoleAnchored: card.strategicRoleAnchored ?? card.rankingEvidence?.strategicRoleAnchored ?? null,
         rankingEvidence: card.rankingEvidence ? {
@@ -2147,6 +2215,7 @@ function createBenchmarkScoreSnapshot(card) {
         rankingIntent: card.rankingIntent ?? card._rankingIntent?.kind ?? null,
         rankingIntentRole: card.rankingEvidence?.rankingIntentRole ?? card._rankingIntent?.role ?? null,
         rankingIntentConfidence: card.rankingIntentConfidence ?? card._rankingIntent?.confidence ?? null,
+        acquisitionCadenceMismatch: card.acquisitionCadenceMismatch ?? null,
         acquisitionCadenceRankFactor: card.acquisitionCadenceRankFactor ?? null,
         relevanceEvidenceScore: card.relevanceEvidenceScore ?? null,
         coreEvidenceScore: card.coreEvidenceScore ?? null,
@@ -2772,13 +2841,18 @@ function withBenchmarkTimeout(promise, timeoutMs, label = 'operation') {
 
 function buildBenchmarkFiltersForLint(test) {
     const c = test?.constraints || {};
+    const preferred = new Set((Array.isArray(test?.preferredConstraints) ? test.preferredConstraints : [])
+        .map(value => String(value || '').trim().toLowerCase())
+        .filter(Boolean));
+    const hardValue = key => preferred.has(key) ? '' : (c[key] || '');
+    const type = hardValue('type');
     return {
-        types: c.type ? normalizeConstraintList(c.type) : [],
+        types: type ? normalizeConstraintList(type) : [],
         supertypes: [], subtypes: [], keywords: [],
-        type: c.type || '', format: c.format || '', rarity: c.rarity || '',
-        identity: c.identity || '', colors: c.colors || '', cmc: c.cmc || '',
-        power: c.power || '', toughness: c.toughness || '', set: c.set || '',
-        extraOracle: c.extraOracle || '', constraintModes: {}
+        type, format: hardValue('format'), rarity: hardValue('rarity'),
+        identity: hardValue('identity'), colors: hardValue('colors'), cmc: hardValue('cmc'),
+        power: hardValue('power'), toughness: hardValue('toughness'), set: hardValue('set'),
+        extraOracle: hardValue('extraOracle'), constraintModes: {}
     };
 }
 
@@ -2829,35 +2903,53 @@ function lintBenchmarkExpectedLabels(tests, corpusCards) {
         if (!byName.has(key)) byName.set(key, []);
         byName.get(key).push(card);
     }
-    for (const test of (tests || [])) {
-        const sourceKey = normalizeCardNameForIdentity(test.source || '');
-        const sourceCard = byName.get(sourceKey)?.[0] || findBenchmarkSourceCard(test.source);
-        const filters = buildBenchmarkFiltersForLint(test);
-        const highlights = sourceCard ? buildBenchmarkHighlightState(test, sourceCard) : [];
-        const intentionalConflicts = new Set((test.constraintConflicts || []).map(normalizeCardNameForIdentity));
-        for (const expectedName of (test.expected || [])) {
-            const key = normalizeCardNameForIdentity(expectedName);
-            const candidates = byName.get(key) || [];
-            const failures = [];
-            if (!candidates.length) {
-                failures.push('expected card not found in local cards.bin corpus');
-            } else {
-                const filterMatches = candidates.filter(card => matchesActiveFilters(card, filters, null));
-                if (!filterMatches.length) failures.push('active benchmark filters reject this expected card');
-                else if (highlights.length && !filterMatches.some(card => matchesExactHighlightConstraints(card, highlights))) {
-                    const explanations = filterMatches.flatMap(card => explainExactHighlightFailures(card, highlights));
-                    failures.push(`exact-highlight constraint rejects this expected card${explanations.length ? `: ${[...new Set(explanations)].join(' | ')}` : ''}`);
+
+    // Exact-highlight profiles are source-relative and read currentSourceCard internally.
+    // The label linter can inspect several source cards in one pass, so it must scope that
+    // global context to the test currently being checked and restore the caller's state after.
+    const previousSourceCard = currentSourceCard;
+    try {
+        for (const test of (tests || [])) {
+            const sourceKey = normalizeCardNameForIdentity(test.source || '');
+            const sourceCard = byName.get(sourceKey)?.[0] || findBenchmarkSourceCard(test.source);
+            currentSourceCard = sourceCard || null;
+            const filters = buildBenchmarkFiltersForLint(test);
+            const highlights = sourceCard ? buildBenchmarkHighlightState(test, sourceCard) : [];
+            const intentionalConflicts = new Set((test.constraintConflicts || []).map(normalizeCardNameForIdentity));
+            for (const expectedName of (test.expected || [])) {
+                const key = normalizeCardNameForIdentity(expectedName);
+                const candidates = byName.get(key) || [];
+                const failures = [];
+                if (!candidates.length) {
+                    failures.push('expected card not found in local cards.bin corpus');
+                } else {
+                    const filterMatches = candidates.filter(card => matchesActiveFilters(card, filters, null));
+                    if (!filterMatches.length) {
+                        failures.push('active benchmark filters reject this expected card');
+                    } else if (highlights.length && !filterMatches.some(card => matchesExactHighlightConstraints(card, highlights))) {
+                        const explanations = filterMatches.flatMap(card => explainExactHighlightFailures(card, highlights));
+                        const details = explanations.map(item => {
+                            if (typeof item === 'string') return item;
+                            const field = String(item?.field || 'exact highlight');
+                            const expected = String(item?.expected || '').trim();
+                            const actual = String(item?.actual || 'binding mismatch');
+                            return expected ? `${field} "${expected}": ${actual}` : `${field}: ${actual}`;
+                        });
+                        failures.push(`exact-highlight constraint rejects this expected card${details.length ? `: ${[...new Set(details)].join(' | ')}` : ''}`);
+                    }
                 }
+                if (failures.length) rows.push({
+                    'Test ID': test.id, 'Source Card': test.source, 'Expected Card': expectedName,
+                    'Classification': intentionalConflicts.has(key) ? 'Declared intentional conflict' : 'Potentially impossible label',
+                    'Problem': failures.join('; '),
+                    'Action': intentionalConflicts.has(key)
+                        ? 'Confirm the declared conflict is intentional; do not count it as a strict-filter ranker failure.'
+                        : 'Review the expected label and benchmark hard filters/highlights.'
+                });
             }
-            if (failures.length) rows.push({
-                'Test ID': test.id, 'Source Card': test.source, 'Expected Card': expectedName,
-                'Classification': intentionalConflicts.has(key) ? 'Declared intentional conflict' : 'Potentially impossible label',
-                'Problem': failures.join('; '),
-                'Action': intentionalConflicts.has(key)
-                    ? 'Confirm the declared conflict is intentional; do not count it as a strict-filter ranker failure.'
-                    : 'Review the expected label and benchmark hard filters/highlights.'
-            });
         }
+    } finally {
+        currentSourceCard = previousSourceCard;
     }
     return rows;
 }
@@ -5060,6 +5152,7 @@ function getAspectCandidateColors(effect) {
     return colors;
 }
 function highlightAspectEffectMatches(highlight, card, kind = null) {
+    const mode = ['variable', 'exact'].includes(highlight?.mode) ? highlight.mode : 'exact';
     const derived = deriveHighlightAspectKind(highlight);
     kind = kind || derived?.kind;
     const implicitAtomicMana = kind === 'mana' && !highlight.aspects && /^(?:\s*\{[wubrgc]\}\s*)+$/i.test(String(highlight.text || ''));
@@ -5072,7 +5165,10 @@ function highlightAspectEffectMatches(highlight, card, kind = null) {
     // A pure symbol selection is itself a value request: one selected {C} means one colorless mana.
     // Legacy highlights containing no such atomic selection remain untouched.
     if (kind === 'mana' && !highlight.aspects && (String(highlight.text || '').match(/\{[wubrgc]\}/gi) || []).length) {
-        aspects.mana.amount = { rule: 'exact', value: derived?.amount ?? null };
+        // Exact symbol highlights require the same output amount. Flexible highlights preserve
+        // the selected mana colors but allow a different amount, with a soft closeness preference
+        // applied below rather than an accidental exact-amount penalty.
+        aspects.mana.amount = { rule: highlight.mode === 'variable' ? 'any' : 'exact', value: derived?.amount ?? null };
         aspects.mana.color = { rule: 'same', colors: derived?.colors || [] };
     }
     const effects = getHighlightAspectCandidateEffects(card, kind);
@@ -5082,8 +5178,22 @@ function highlightAspectEffectMatches(highlight, card, kind = null) {
         let matches = true, score = 1, reason = '';
         const amountRule = kind === 'mana' ? aspects.mana.amount : aspects.quantity.amount;
         const amount = getAspectCandidateAmount(effect);
-        if (amountRule.rule !== 'auto' && amountRule.rule !== 'any') {
-            const target = amountRule.value ?? (derived?.amount ?? null);
+        const target = amountRule.value ?? (derived?.amount ?? null);
+        if (amountRule.rule === 'any' && kind === 'mana' && mode === 'variable' && target !== null) {
+            // Variable mana symbols are a soft amount preference, not an exact constraint.
+            // Retain a generous similarity floor so larger/smaller mana abilities remain valid
+            // mechanical alternatives while exact output amounts rank a little higher.
+            if (amount === null) {
+                matches = false;
+                score *= 0.65;
+                reason = 'Candidate mana output quantity is unknown';
+            } else if (amount !== target) {
+                const closeness = Math.max(0, 1 - Math.abs(amount - target) / Math.max(Math.abs(amount), Math.abs(target), 1));
+                matches = false;
+                score *= 0.55 + closeness * 0.45;
+                reason = `Mana output amount ${amount} differs from flexible target ${target}`;
+            }
+        } else if (amountRule.rule !== 'auto' && amountRule.rule !== 'any') {
             if (amount === null) {
                 matches = false;
                 score *= 0.18;
@@ -6231,6 +6341,38 @@ function splitOracleRulesPreservingReminderText(oracleText) {
     }
     flush();
     return groups;
+}
+
+// Separate an ability's trigger condition from the action that resolves after it. In Magic
+// templating, the first clause before the comma is the event/timing condition; it is not itself
+// an effect. Keeping this boundary explicit prevents "Whenever you draw a card, each opponent
+// mills two cards" from becoming a card-draw effect while retaining the trigger for comparison.
+function splitOracleTriggerCondition(clauseText) {
+    const text = String(clauseText || '').trim();
+    const commaIndex = text.indexOf(',');
+    if (commaIndex < 0) return { triggerText: '', resolutionText: text };
+
+    const triggerText = text.slice(0, commaIndex).trim();
+    const beginsWithEventTrigger = /^(?:when|whenever)\b/i.test(triggerText);
+    const beginsWithTurnTrigger = /^(?:at\s+(?:the\s+)?(?:beginning|start|end)\s+of|during\b|each\b|every\b)/i.test(triggerText) &&
+        Boolean(parseTurnTimingProfile(triggerText));
+    if (!beginsWithEventTrigger && !beginsWithTurnTrigger) {
+        return { triggerText: '', resolutionText: text };
+    }
+
+    const resolutionText = text.slice(commaIndex + 1).trim();
+    if (!resolutionText) return { triggerText: '', resolutionText: text };
+    return { triggerText, resolutionText };
+}
+
+// Text used for strategic acquisition roles must describe what the card does, not what event
+// happens to trigger it. This strips only leading event/timing conditions; action wording in the
+// resolution (including genuine draw-on-draw triggers) is preserved.
+function getOracleResolutionTextForRoles(oracleText) {
+    return splitOracleRulesPreservingReminderText(oracleText)
+        .map(group => splitOracleTriggerCondition(group.text).resolutionText || group.text)
+        .filter(Boolean)
+        .join(' ');
 }
 
 function parseClueTokenAbilityFromReminderText(reminderTexts) {
@@ -8410,7 +8552,10 @@ function parseGameStateConditionProfile(value) {
     add('devotion', /\bdevotion to\b|\bfor each mana symbol of .* among permanents you control/, { dimension:'mana_symbols_among_controlled_permanents', measure:'colored_mana_symbols', scope:'you_control', qualifier:'color_specific' });
     add('party', /\bparty\b|\bcleric\b[\s\S]{0,50}\brogue\b[\s\S]{0,50}\bwarrior\b/, { dimension:'distinct_party_roles', measure:'distinct_creature_roles', threshold:4, scope:'you_control' });
     add('domain', /\bnumber of basic land types\b|\bdomain\b/, { dimension:'basic_land_types_among_controlled_lands', measure:'distinct_land_types', scope:'you_control' });
-    add('undergrowth', /\bcreature cards? in your graveyard\b/, { dimension:'graveyard_card_count', measure:'creature_cards', zone:'graveyard', scope:'you' });
+    // A card merely choosing creature cards in a graveyard (e.g. Victimize) is not an
+    // Undergrowth count condition. Require count/quantity language so target-zone wording does
+    // not create a high-importance named-mechanic node beside the actual reanimation effect.
+    add('undergrowth', /\b(?:number|count)\s+of\s+(?:the\s+)?creature cards?\s+in your graveyard\b|\bfor each creature card in your graveyard\b|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+or more creature cards? in your graveyard\b/, { dimension:'graveyard_card_count', measure:'creature_cards', zone:'graveyard', scope:'you' });
     add('fathomless_descent', /\bpermanent cards? in your graveyard\b/, { dimension:'graveyard_card_count', measure:'permanent_cards', zone:'graveyard', scope:'you' });
     add('vivid', /\bcharge counters? on this permanent\b|\bvivid\b/, { dimension:'counter_count', measure:'charge_counters', scope:'this_permanent' });
     add('coven', /\bthree or more creatures? with different powers\b|\bcoven\b/, { dimension:'controlled_creatures_different_powers', measure:'creatures', threshold:3, scope:'you_control', qualifier:'different_powers' });
@@ -8517,7 +8662,9 @@ function parseMTGEffect(oracleText, cardContext = null) {
             continue;
         }
 
-        const { costText, effectText } = splitActivationCost(clause);
+        const triggerSplit = splitOracleTriggerCondition(clause);
+        const clauseForParsing = triggerSplit.resolutionText || clause;
+        const { costText, effectText } = splitActivationCost(clauseForParsing);
 
         const parsed =
             parseCastTimingPermissionEffect(effectText) ||
@@ -8542,9 +8689,14 @@ function parseMTGEffect(oracleText, cardContext = null) {
                 target: /\btarget\b/i.test(effectText) ? "target" : null,
                 restriction: extractMTGRestrictions(effectText)
             };
-        parsed.raw = parsed.raw || clause;
+        parsed.raw = parsed.raw || effectText;
         parsed.parentRuleText = parsed.parentRuleText || parentRuleText;
         parsed.previousRuleText = parsed.previousRuleText || previousRuleText;
+        if (triggerSplit.triggerText) {
+            parsed.triggerConditionText = triggerSplit.triggerText;
+            // Keep the entire printed clause as context for trigger identity and repeatability.
+            parsed.contextClause = clause;
+        }
         if (reminderTexts.length) {
             parsed.reminderTexts = reminderTexts.slice();
             parsed.reminderText = reminderTexts.join(' ');
@@ -8566,7 +8718,7 @@ function parseMTGEffect(oracleText, cardContext = null) {
         // Layer in condition/payCost/additionalEffects for every clause type, not just the ones
         // whose specialized sub-parser happens to detect them - fills gaps only, so a sub-parser's
         // own (more precise) detection is never overwritten (project spec 2.3).
-        const extra = extractConditionsAndCosts(clause);
+        const extra = extractConditionsAndCosts(effectText);
         if (parsed.condition === undefined || parsed.condition === null) parsed.condition = extra.condition;
         if (!parsed.conditionDetail) parsed.conditionDetail = extra.conditionDetail;
         if (parsed.payCost === undefined || parsed.payCost === null) parsed.payCost = extra.payCost;
@@ -8637,6 +8789,10 @@ function parseMTGEffect(oracleText, cardContext = null) {
                 atom.modeGroupId = parsed.modeGroupId;
                 atom.modeCount = parsed.modeCount;
             }
+            if (triggerSplit.triggerText) {
+                atom.triggerConditionText = triggerSplit.triggerText;
+                atom.contextClause = clause;
+            }
             results.push(atom);
         }
 
@@ -8685,6 +8841,63 @@ function parseMTGEffect(oracleText, cardContext = null) {
             effect.from = 'graveyard';
             effect.inferredFromZone = 'graveyard';
             effect.zoneInferenceSource = 'aura-enchant-graveyard-card';
+        }
+    }
+
+    // Resolve "return the chosen cards" references across intervening cost clauses.
+    // Victimize-style wording first chooses creature cards in a graveyard, then pays a sacrifice
+    // cost, then returns "the chosen cards". The final clause does not repeat "from your graveyard",
+    // so clause-local parsing otherwise mistakes reanimation for generic battlefield entry.
+    const choseCreatureCardsFromGraveyard =
+        /\bchoose\s+(?:(?:up to|exactly)\s+)?(?:(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+)?target creature cards?\s+in\s+(?:your|their|that player's|a player's|the player's)?\s*graveyard\b/i.test(wholeOracleText);
+    if (choseCreatureCardsFromGraveyard) {
+        for (const effect of results) {
+            if (!effect || !['return', 'put'].includes(effect.action)) continue;
+            const raw = String(effect.raw || effect.parentRuleText || '');
+            const returnsChosenCardsToBattlefield =
+                /\b(?:return|put)\s+(?:the\s+)?chosen\s+(?:creature\s+)?cards?\b[\s\S]{0,100}\b(?:to|onto)\s+(?:the\s+)?battlefield\b/i.test(raw);
+            if (!returnsChosenCardsToBattlefield) continue;
+            // The chosen objects were explicitly selected from the graveyard. Preserve that
+            // source-zone identity even though the resolving clause only says "the chosen cards".
+            effect.from = 'graveyard';
+            effect.to = 'battlefield';
+            effect.object = 'creature';
+            effect.inferredFromZone = 'graveyard';
+            effect.inferredObject = 'creature';
+            effect.zoneInferenceSource = 'chosen-creature-cards-from-graveyard';
+        }
+
+        // A sacrifice followed by "If you do, return the chosen cards..." is a prerequisite
+        // cost for that reanimation, not a second primary sacrifice effect. Use the complete
+        // Oracle sequence rather than relying on adjacency after secondary atoms are extracted.
+        const hasSacrificeBeforeChosenReanimation =
+            /\bsacrifice\s+(?:(?:a|an|another|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+)?creatures?\b[\s\S]{0,180}\bif you do\b[\s\S]{0,180}\b(?:return|put)\s+(?:the\s+)?chosen\s+(?:creature\s+)?cards?\b[\s\S]{0,120}\b(?:to|onto)\s+(?:the\s+)?battlefield\b/i.test(wholeOracleText);
+        if (hasSacrificeBeforeChosenReanimation) {
+            const sacrificeCost = results.find(effect =>
+                effect?.action === 'sacrifice' &&
+                /\bsacrifice\s+(?:(?:a|an|another|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+)?creatures?\b/i.test(String(effect.raw || effect.parentRuleText || ''))
+            );
+            if (sacrificeCost) {
+                sacrificeCost.isCostEffect = true;
+                sacrificeCost.dependencyProfile = {
+                    ...(sacrificeCost.dependencyProfile || {}),
+                    role: 'cost',
+                    isCostBeforeEffect: true
+                };
+                sacrificeCost.payCost = sacrificeCost.payCost || 'sacrifice';
+            }
+        }
+    }
+
+    // Explicit spell additional costs also remain costs when Oracle text places them in a
+    // separate sentence rather than before a colon (for example Blood for Bones).
+    for (const effect of results) {
+        if (!effect || effect.action !== 'sacrifice' || effect.isCostEffect) continue;
+        const costText = String(effect.raw || effect.parentRuleText || '');
+        if (/\\bas an additional cost\\b/i.test(costText)) {
+            effect.isCostEffect = true;
+            effect.dependencyProfile = { ...(effect.dependencyProfile || {}), role: 'cost' };
+            effect.payCost = effect.payCost || 'sacrifice';
         }
     }
 
@@ -8970,7 +9183,12 @@ function deriveCanonicalFunction(effect) {
     } else if (a === "search") {
         fn = restriction.includes("land") ? "ramp_tutor" : "tutor";
     } else if (a === "multiply" || a === "copy_token") {
-        fn = "token_multiplier";
+        const tokenContext = classifyTokenProductionIntent(ruleContext) === 'token_multiplier' ||
+            (a === "copy_token" && /\btokens?\b/i.test(ruleContext));
+        const counterContext = /\bcounters?\b/i.test(ruleContext) ||
+            /\bcounters?\b/i.test(String(effect.object || ''));
+        fn = tokenContext ? "token_multiplier"
+            : (counterContext ? "place_counter" : "mechanic_rules_modification_profile");
     } else if (a === "create") {
         fn = "token_creation";
     } else if (a === "stat_buff") {
@@ -9447,22 +9665,27 @@ const STRATEGIC_ROLE_GROUPS = {
     fast_mana: 'acceleration',
     land_ramp: 'acceleration',
     catch_up_ramp: 'acceleration',
+    spell_cost_reduction: 'cost_reduction',
     card_advantage_engine: 'card_advantage',
     token_engine: 'tokens',
+    token_production: 'tokens',
     token_multiplier: 'tokens',
+    sacrifice_outlet: 'sacrifice_outlet',
     tribal_anthem: 'tribal',
     anthem: 'combat_synergy',
-    board_wipe: 'interaction',
-    single_target_removal: 'interaction',
-    counterspell: 'interaction',
-    bounce: 'interaction',
-    burn: 'interaction',
-    graveyard_recursion: 'recursion',
+    board_wipe: 'mass_removal',
+    single_target_removal: 'targeted_removal',
+    counterspell: 'stack_interaction',
+    bounce: 'targeted_removal',
+    burn: 'damage_interaction',
+    graveyard_recursion: 'graveyard_recursion',
     tutor: 'tutor',
     discard_engine: 'disruption',
     mill_engine: 'disruption',
     life_gain_engine: 'life_resource',
-    life_loss_engine: 'life_resource'
+    life_loss_engine: 'life_resource',
+    protection: 'protection',
+    card_selection: 'selection'
 };
 
 const STRATEGIC_ROLE_MIN_SCORE = 0.62;
@@ -9526,6 +9749,31 @@ function normalizeRepeatabilityText(value) {
         .replace(/\s+/g, ' ').trim();
 }
 
+function hasRepeatabilityTriggerContext(clause) {
+    const text = String(clause || '').trim();
+    const timing = parseTurnTimingProfile(text);
+    // Delayed timing describes when a resolution finishes; it does not establish an
+    // independent triggered ability. Only periodic/event triggers or an activation cost
+    // should block inheritance from the previous sentence in the same Oracle paragraph.
+    const hasPeriodicTiming = timing?.cadence === 'periodic';
+    const hasActivatedAbilityCost = /(?:^|[.;]\s*)[^.;]{1,180}:\s*(?:add|draw|create|put|return|exile|search|destroy|tap|untap|gain|deal|discard|mill|counter)\b/i.test(text);
+    return Boolean(
+        text && (
+            hasPeriodicTiming ||
+            /\b(?:when|whenever)\b[^,;]{0,220},/i.test(text) ||
+            hasActivatedAbilityCost
+        )
+    );
+}
+
+function isRepeatabilityResolutionContinuation(clause) {
+    const text = String(clause || '').trim();
+    // These are grammatical follow-ups to an immediately preceding rule clause. A bare
+    // "Draw a card." is deliberately excluded: it can be a separate standalone ability even
+    // when it follows an upkeep-triggered ability in the same paragraph.
+    return /^(?:if you do\b|if you don't\b|unless you do\b|otherwise\b|then\b|you (?:lose|gain|pay|put|return|exile|discard|draw|create|deal|mill|scry|surveil|search|tap|untap)\b|(?:put|return|exile|discard|draw)\s+(?:that|it|them|the card|those cards)\b|that (?:player|card|creature|permanent|token)\b|its (?:controller|owner)\b)/i.test(text);
+}
+
 function findRepeatabilityContextClause(effectRaw, fullText) {
     const raw = String(effectRaw || '').trim();
     const text = String(fullText || '').trim();
@@ -9533,11 +9781,24 @@ function findRepeatabilityContextClause(effectRaw, fullText) {
     if (!raw) return text;
     const rawNorm = normalizeRepeatabilityText(raw);
     if (!rawNorm) return text;
-    const clauses = text.split(/\n+|(?<=[.!?;])\s+/).map(x => x.trim()).filter(Boolean);
+
+    // Preserve paragraph boundaries: a new Oracle paragraph starts a distinct ability, while
+    // multiple sentences in one paragraph can be the resolution of a single triggered ability.
+    const clauses = [];
+    for (const paragraph of text.split(/\n+/).map(value => value.trim()).filter(Boolean)) {
+        const sentences = paragraph.split(/(?<=[.!?;])\s+/).map(value => value.trim()).filter(Boolean);
+        sentences.forEach((clause, index) => {
+            clauses.push({
+                text: clause,
+                previousInParagraph: index > 0 ? sentences[index - 1] : ''
+            });
+        });
+    }
+
     let best = null, bestScore = -Infinity;
     const rawWords = new Set(rawNorm.split(' ').filter(w => w.length > 2));
     for (let i = 0; i < clauses.length; i++) {
-        const clause = clauses[i];
+        const clause = clauses[i].text;
         const norm = normalizeRepeatabilityText(clause);
         if (!norm) continue;
         let score = 0;
@@ -9553,9 +9814,20 @@ function findRepeatabilityContextClause(effectRaw, fullText) {
         // clauses, prefer the clause that carries explicit ability timing/cost context.
         if (parseTurnTimingProfile(clause) || /\b(?:whenever|when|\{t\}|activate only)\b/i.test(clause)) score += 3;
         if (norm.includes(rawNorm)) score += Math.min(8, norm.length / 30);
-        if (score > bestScore) { best = clause; bestScore = score; }
+        if (score > bestScore) { best = clauses[i]; bestScore = score; }
     }
-    return best || raw;
+
+    if (!best) return raw;
+    const previous = best.previousInParagraph;
+    if (
+        previous &&
+        !hasRepeatabilityTriggerContext(best.text) &&
+        hasRepeatabilityTriggerContext(previous) &&
+        isRepeatabilityResolutionContinuation(best.text)
+    ) {
+        return `${previous} ${best.text}`;
+    }
+    return best.text;
 }
 
 function inferEffectRepeatabilityProfile(card, effect, fullText = '') {
@@ -9574,11 +9846,19 @@ function inferEffectRepeatabilityProfile(card, effect, fullText = '') {
     const escapedName = cardName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const selfReference = /\bthis(?: creature| artifact| enchantment| permanent| planeswalker| land| card| spell)?\b/i.test(combined) ||
         Boolean(escapedName && new RegExp(`\\b${escapedName}\\b`, 'i').test(combined));
+    // Identify whether the trigger is about this source permanent entering/dying, not merely
+    // whether the source's name appears later in the resolution. For example, Impact Tremors and
+    // Purphoros both trigger when ANOTHER creature enters; their own names appear in the payoff.
+    const triggerCondition = String(effect.triggerConditionText || '').trim();
+    const triggerRuleText = triggerCondition || combined;
+    const triggerSelfReference = /\bthis(?: creature| artifact| enchantment| permanent| planeswalker| land| card| spell)?\b/i.test(triggerRuleText) ||
+        Boolean(escapedName && new RegExp(`\\b${escapedName}\\b`, 'i').test(triggerRuleText));
     const timingProfile = parseTurnTimingProfile(combined);
     const periodicTiming = timingProfile?.cadence === 'periodic';
     const delayedTiming = timingProfile?.cadence === 'delayed';
     const timingText = timingProfile?.timingText || '';
-    const activation = Boolean(effect.activationCost) || /(?:^|[.;]\s*)[^.;]*:\s*(?:add|draw|create|put|return|exile|search|destroy|tap|untap|gain|deal|discard|mill|counter)\b/i.test(raw);
+    const activationRule = /(?:^|[.;]\s*)[^.;]{1,180}:\s*(?:add|draw|create|put|return|exile|search|destroy|tap|untap|gain|deal|discard|mill|counter)\b/i;
+    const activation = Boolean(effect.activationCost) || activationRule.test(raw) || activationRule.test(context);
     // Replacement effects (for example, doubling tokens or preventing damage) are continuous
     // rules modifications on permanents, not one-shot actions merely because their text lacks a
     // conventional "as long as" clause.
@@ -9590,8 +9870,8 @@ function inferEffectRepeatabilityProfile(card, effect, fullText = '') {
         Boolean(escapedName && new RegExp(`\\b(?:sacrifice|discard|exile)\\s+${escapedName}\\b`, 'i').test(context));
     const spellReuse = /\b(?:flashback|buyback|retrace|escape|jump-start|rebound|aftermath|disturb|adventure)\b/i.test(strategicRoleCardText(card) || fullText || '');
     const indefiniteCastReuse = /\b(?:buyback|retrace|escape)\b/i.test(strategicRoleCardText(card) || fullText || '');
-    const ownEntryTrigger = isPermanent && /\bwhen\b/i.test(combined) && selfReference &&
-        /\b(?:enters?(?:\s+(?:the\s+)?battlefield)?|comes into play)\b/i.test(combined);
+    const ownEntryTrigger = isPermanent && /\b(?:when|whenever)\b/i.test(triggerRuleText) && triggerSelfReference &&
+        /\b(?:enters?(?:\s+(?:the\s+)?battlefield)?|comes into play)\b/i.test(triggerRuleText);
 
     let kind = 'one_shot', confidence = 0.82, eventText = '';
     const clueInvestigateTrigger = isPermanent &&
@@ -9640,20 +9920,24 @@ function inferEffectRepeatabilityProfile(card, effect, fullText = '') {
         // to one-shot merely because the partial record lacks its card type.
         kind = 'periodic_trigger';
         confidence = typeLine ? (timingProfile?.confidence || 0.96) : 0.90;
+    } else if (activation && isPermanent) {
+        // A delayed outcome can still belong to a repeatable activated ability. For example,
+        // Necropotence pays life to exile a card now and puts it into hand at the next end step.
+        // Classify the ability by its repeatable activation, not only by its delayed resolution.
+        kind = consumesSource ? 'single_use_activation' : 'repeatable_activation';
+        confidence = effect.activationCost ? 0.94 : 0.88;
     } else if (delayedTiming && (isPermanent || !typeLine)) {
-        // "Next upkeep/end step" creates a one-time delayed trigger, not a recurring engine.
+        // "Next upkeep/end step" creates a one-time delayed trigger when it is not the outcome
+        // of a repeatable activated ability.
         kind = 'delayed_trigger';
         confidence = timingProfile?.confidence || 0.86;
-    } else if (activation && isPermanent) {
-        kind = consumesSource ? 'single_use_activation' : 'repeatable_activation';
-        confidence = 0.88;
     } else if (isPermanent && (replacementEffect || staticAbilityText || /\b(?:as long as|while)\b/i.test(combined) || effect.isStatic === true) && !/\buntil end of turn\b/i.test(combined)) {
         kind = 'ongoing_static';
         confidence = replacementEffect ? 0.93 : 0.84;
-    } else if (/\b(?:when|whenever)\b/i.test(combined) && isPermanent) {
-        const ownEntry = selfReference && /\b(?:enters?(?:\s+(?:the\s+)?battlefield)?|comes into play)\b/i.test(combined);
-        const ownOneTimeEvent = selfReference && /\b(?:dies|leaves the battlefield|is sacrificed|is put into a graveyard)\b/i.test(combined);
-        const repeatingCombatEvent = /\b(?:attacks|blocks)\b/i.test(combined) && !ownOneTimeEvent;
+    } else if (/\b(?:when|whenever)\b/i.test(triggerRuleText) && isPermanent) {
+        const ownEntry = triggerSelfReference && /\b(?:enters?(?:\s+(?:the\s+)?battlefield)?|comes into play)\b/i.test(triggerRuleText);
+        const ownOneTimeEvent = triggerSelfReference && /\b(?:dies|leaves the battlefield|is sacrificed|is put into a graveyard)\b/i.test(triggerRuleText);
+        const repeatingCombatEvent = /\b(?:attacks|blocks)\b/i.test(triggerRuleText) && !ownOneTimeEvent;
         if (ownEntry) {
             kind = 'entry_trigger';
             confidence = 0.88;
@@ -9663,7 +9947,7 @@ function inferEffectRepeatabilityProfile(card, effect, fullText = '') {
         } else {
             kind = 'repeatable_trigger';
             confidence = 0.84;
-            const eventMatch = combined.match(/\b(?:whenever|when)\s+([^,.;]+)/i);
+            const eventMatch = triggerRuleText.match(/\b(?:whenever|when)\s+([^,.;]+)/i);
             eventText = eventMatch ? eventMatch[0].trim() : '';
         }
     } else if (isPermanent && /\b(?:creatures?|artifacts?|enchantments?|permanents?|lands?|spells?) you control (?:get|have|can't|cannot)|\bas long as\b/i.test(combined)) {
@@ -9862,9 +10146,674 @@ function strategicRoleAdd(out, role, score, anchors, confidenceBoost = 0) {
     }
 }
 
+
+// These descriptors preserve the rules outcome behind interaction and graveyard roles. In
+// particular, stack interaction is not permanent removal, and battlefield reanimation is not
+// interchangeable with returning a card to hand or library.
+function getStrategicInteractionDescriptor(parsedEffects) {
+    const methods = new Set(), scopes = new Set(), targets = new Set(), outcomes = new Set();
+    const methodByFunction = { removal: 'destroy', exile_removal: 'exile', bounce: 'bounce', tuck: 'tuck', counter: 'counter', direct_damage: 'damage' };
+    const outcomeByFunction = { removal: 'graveyard', exile_removal: 'exile', bounce: 'hand', tuck: 'library', counter: 'stack', direct_damage: 'damage' };
+    for (const effect of Array.isArray(parsedEffects) ? parsedEffects : []) {
+        if (!effect || effect.isCostEffect || effect.canonical?.params?.isCostEffect) continue;
+        const params = effect.canonical?.params || {};
+        const fn = effect.canonical?.function || effect.function || '';
+        const method = methodByFunction[fn];
+        if (!method) continue;
+        methods.add(method);
+        const target = params.targetProfile || effect.targetProfile || {};
+        const raw = String(effect.raw || effect.parentRuleText || '');
+        const targetKind = target.kind || (params.target === 'all' ? 'all' : null) ||
+            (/\b(?:destroy|exile)\s+(?:all|each)\b/i.test(raw) ? 'all' : null);
+        if (targetKind) scopes.add(['all', 'each'].includes(targetKind) ? 'mass' : 'single');
+        const targetScope = target.scope || params.controllerScope || effect.controllerScope || null;
+        if (targetScope) scopes.add(String(targetScope).toLowerCase());
+        const object = params.object || target.object || effect.object || null;
+        if (object) targets.add(String(object).toLowerCase());
+        outcomes.add(outcomeByFunction[fn]);
+    }
+    return { interactionMethods: [...methods].sort(), interactionScopes: [...scopes].sort(),
+        interactionTargets: [...targets].sort(), interactionOutcomes: [...outcomes].sort() };
+}
+function getStrategicRecursionDescriptor(parsedEffects) {
+    const sources = new Set(), destinations = new Set(), objects = new Set(), methods = new Set();
+    for (const effect of Array.isArray(parsedEffects) ? parsedEffects : []) {
+        if (!effect || effect.isCostEffect || effect.canonical?.params?.isCostEffect) continue;
+        const params = effect.canonical?.params || {};
+        const fn = effect.canonical?.function || effect.function || '';
+        if (!['reanimate', 'recursion'].includes(fn)) continue;
+        const raw = String(effect.raw || effect.parentRuleText || '');
+        const from = String(params.from || effect.from || (/\bfrom (?:your )?graveyard\b/i.test(raw) ? 'graveyard' : '')).toLowerCase();
+        const to = String(params.to || effect.to ||
+            (/\b(?:to|into) your hand\b/i.test(raw) ? 'hand' :
+             /\b(?:onto|to) the battlefield\b/i.test(raw) ? 'battlefield' :
+             /\binto your library\b/i.test(raw) ? 'library' : '')).toLowerCase();
+        const object = String(params.object || effect.object || (/\bcreature card\b/i.test(raw) ? 'creature' : 'card')).toLowerCase();
+        if (from) sources.add(from);
+        if (to) destinations.add(to);
+        if (object) objects.add(object);
+        if (to === 'battlefield') methods.add('battlefield-reanimation');
+        else if (to === 'hand') methods.add('hand-recursion');
+        else if (to === 'library') methods.add('library-recovery');
+        else methods.add(fn);
+    }
+    return { recursionSources: [...sources].sort(), recursionDestinations: [...destinations].sort(),
+        recursionObjects: [...objects].sort(), recursionMethods: [...methods].sort() };
+}
+
+// Strategic-role labels retain the evidence that supports them instead of collapsing a
+// card into a single opaque score. Their evidence feeds only the strategic-role channel and
+// never changes mechanical graph/function scoring.
+// Tutor roles require an actual search of your own library for a chosen card.
+// Land searches that move a found land onto the battlefield belong to acceleration instead.
+function isStrategicLandRampSearchEffect(effect, card = null) {
+    const fn = effect?.canonical?.function || effect?.function || '';
+    if (fn === 'ramp_tutor') return true;
+    if (fn !== 'tutor') return false;
+    const context = [
+        effect?.raw, effect?.parentRuleText, effect?.contextClause,
+        effect?.canonical?.params?.raw
+    ].filter(Boolean).join(' ').replace(/[’]/g, "'");
+    return /\bsearch(?:es)?\s+your library\b[\s\S]{0,180}\b(?:basic\s+)?land cards?\b[\s\S]{0,180}\bput\b[\s\S]{0,100}\b(?:onto|to) the battlefield\b/i.test(context) ||
+        (Boolean(card) && /\bsearch(?:es)?\s+your library\b[\s\S]{0,180}\b(?:basic\s+)?land cards?\b[\s\S]{0,180}\bput\b[\s\S]{0,100}\b(?:onto|to) the battlefield\b/i.test(strategicRoleCardText(card)));
+}
+function isStrategicCardTutorEffect(effect, card = null) {
+    const fn = effect?.canonical?.function || effect?.function || '';
+    if (fn !== 'tutor') return false;
+    const params = effect?.canonical?.params || {};
+    const ownerScope = String(params.libraryOwnerScope || effect?.libraryOwnerScope || '').toLowerCase();
+    if (ownerScope === 'opponent' || ownerScope === 'affected_player') return false;
+    const context = [
+        effect?.raw, effect?.parentRuleText, effect?.contextClause,
+        params.raw
+    ].filter(Boolean).join(' ').replace(/[’]/g, "'");
+    // Requiring the actual clause prevents top-of-library selection, impulse draw, and
+    // opponent-ramp clauses from inheriting a tutor role from nearby card text.
+    if (!/\bsearch(?:es)?\s+your library\b/i.test(context)) return false;
+    if (/\bsearch(?:es)?\s+(?:an opponent|target opponent|that opponent|their)\b/i.test(context)) return false;
+    return !isStrategicLandRampSearchEffect(effect, card);
+}
+function getStrategicTutorSearchDescriptor(card) {
+    const text = getOracleResolutionTextForRoles(strategicRoleCardText(card)).replace(/[’]/g, "'");
+    const searchScopes = new Set();
+    const searchDestinations = new Set();
+    const searchPattern = /\bsearch(?:es)?\s+your library\s+for\s+([^,.;]+)/gi;
+    let match;
+    while ((match = searchPattern.exec(text))) {
+        const phrase = match[1].toLowerCase();
+        if (/\binstant\b/.test(phrase) && /\bsorcery\b/.test(phrase)) searchScopes.add('spell-card');
+        else if (/\bcreature\b/.test(phrase)) searchScopes.add('creature-card');
+        else if (/\bartifact\b/.test(phrase)) searchScopes.add('artifact-card');
+        else if (/\benchantment\b/.test(phrase)) searchScopes.add('enchantment-card');
+        else if (/\bland\b/.test(phrase)) searchScopes.add('land-card');
+        else if (/\binstant\b/.test(phrase)) searchScopes.add('instant-card');
+        else if (/\bsorcery\b/.test(phrase)) searchScopes.add('sorcery-card');
+        else if (/\bplaneswalker\b/.test(phrase)) searchScopes.add('planeswalker-card');
+        else if (/\bcard\b/.test(phrase)) searchScopes.add('any-card');
+        else searchScopes.add('restricted-card');
+    }
+    if (/\b(?:put|place)\b[^.;]{0,140}\b(?:into|to)\s+your hand\b/i.test(text)) searchDestinations.add('hand');
+    if (/\b(?:put|place)\b[^.;]{0,140}\b(?:on|onto)\s+(?:the )?top(?: of your library)?\b/i.test(text)) searchDestinations.add('top-library');
+    if (/\b(?:put|place)\b[^.;]{0,160}\b(?:onto|to) the battlefield\b/i.test(text)) searchDestinations.add('battlefield');
+    if (/\bexile\b/i.test(text)) searchDestinations.add('exile');
+    if (!searchDestinations.size) searchDestinations.add('unspecified');
+    return { searchScopes: [...searchScopes].sort(), searchDestinations: [...searchDestinations].sort() };
+}
+
+// Protection evidence is deliberately about shielding a card or permanent. Wording that
+// merely mentions protection, prevents combat damage to players, or rewards a protection
+// trigger does not create this role.
+function getStrategicProtectionDescriptor(card) {
+    const rawText = strategicRoleCardText(card).replace(/[’]/g, "'");
+    const methods = new Set();
+    const scopes = new Set();
+    const targets = new Set();
+    const singular = value => ({
+        creatures: 'creature', permanents: 'permanent', artifacts: 'artifact',
+        enchantments: 'enchantment', planeswalkers: 'planeswalker',
+        lands: 'land', spells: 'spell'
+    }[value] || value);
+    const addSubject = (scope, target) => {
+        if (!scope || !target) return;
+        scopes.add(scope);
+        targets.add(target);
+    };
+    const addSubjectsFromClause = clause => {
+        const lower = String(clause || '').toLowerCase();
+        let found = false;
+        const boardPattern = /\b(creatures|permanents|artifacts|enchantments|planeswalkers|lands|spells)\s+you control\b/gi;
+        let match;
+        while ((match = boardPattern.exec(lower))) {
+            addSubject('board', singular(match[1]));
+            found = true;
+        }
+        const ownedPattern = /\b(?:your|all your)\s+(creatures|permanents|artifacts|enchantments|planeswalkers|lands|spells)\b/gi;
+        while ((match = ownedPattern.exec(lower))) {
+            addSubject('board', singular(match[1]));
+            found = true;
+        }
+        const broadPattern = /\b(?:all|each|every|other|any number of)\s+(creatures|permanents|artifacts|enchantments|planeswalkers|lands|spells)\b/gi;
+        while ((match = broadPattern.exec(lower))) {
+            addSubject('board', singular(match[1]));
+            found = true;
+        }
+        const singlePattern = /\b(target|equipped|enchanted|this|a|an|the)\s+(creature|permanent|artifact|enchantment|planeswalker|land|spell)\b/gi;
+        while ((match = singlePattern.exec(lower))) {
+            addSubject(match[1] === 'this' ? 'self' : 'single', match[2]);
+            found = true;
+        }
+        return found;
+    };
+    const addMethodForClause = (method, clause) => {
+        if (addSubjectsFromClause(clause)) methods.add(method);
+    };
+    for (const group of splitOracleRulesPreservingReminderText(rawText)) {
+        const split = splitOracleTriggerCondition(group.text);
+        let clause = split.resolutionText || group.text;
+        if (split.triggerText && /\b(?:gain|gains|have|has|get|gets)\b[^.;]{0,100}\b(?:hexproof|shroud|indestructible|ward|protection from)\b/i.test(clause)) {
+            clause = split.triggerText + ', ' + clause;
+        }
+        const hasGrantedProtection = /\b(?:gain|gains|have|has|get|gets)\b[^.;]{0,110}\b(?:hexproof|shroud|indestructible|ward|protection from)\b/i.test(clause);
+        if (hasGrantedProtection) {
+            for (const [method, pattern] of [
+                ['hexproof', /\bhexproof\b/i],
+                ['shroud', /\bshroud\b/i],
+                ['indestructible', /\bindestructible\b/i],
+                ['ward', /\bward\b/i],
+                ['protection_from', /\bprotection from\b/i]
+            ]) {
+                if (pattern.test(clause)) addMethodForClause(method, clause);
+            }
+        }
+        const actionPatterns = [
+            ['targeting_immunity', /\b(?:can't|cannot) be (?:the )?targets? of spells? or abilities\b/i],
+            ['damage_prevention', /\bprevent(?:s)?\b[^.;]{0,130}\bdamage\b/i],
+            ['phasing', /\b(?:phase out|phases out)\b/i],
+            ['regeneration', /\bregenerate\b(?!d)/i],
+            ['destruction_prevention', /\b(?:can't|cannot) be destroyed\b|\bwould be destroyed\b[^.;]{0,110}\b(?:instead|regenerate|isn't destroyed|is not destroyed)\b/i],
+            ['uncounterable', /\b(?:can't|cannot) be countered\b/i]
+        ];
+        for (const [method, pattern] of actionPatterns) {
+            if (pattern.test(clause)) addMethodForClause(method, clause);
+        }
+        if (/^\s*protection from\b/i.test(clause) && /\b(?:creature|artifact|enchantment|planeswalker|land|permanent)\b/i.test(String(card?.type_line || ''))) {
+            addSubject('self', 'permanent');
+            methods.add('protection_from');
+        }
+    }
+    const keywordMethods = [
+        [/^protection\b/i, 'protection_from'],
+        [/^hexproof\b/i, 'hexproof'],
+        [/^shroud\b/i, 'shroud'],
+        [/^indestructible\b/i, 'indestructible'],
+        [/^ward\b/i, 'ward']
+    ];
+    const cardKeywords = Array.isArray(card?.keywords) ? card.keywords.map(value => String(value || '').trim()) : [];
+    const isPermanent = /\b(?:creature|artifact|enchantment|planeswalker|land|battle)\b/i.test(String(card?.type_line || ''));
+    if (isPermanent) {
+        for (const keyword of cardKeywords) {
+            const match = keywordMethods.find(([pattern]) => pattern.test(keyword));
+            if (match) {
+                addSubject('self', 'permanent');
+                methods.add(match[1]);
+            }
+        }
+    }
+    return {
+        methods: [...methods].sort(),
+        scopes: [...scopes].sort(),
+        targets: [...targets].sort()
+    };
+}
+function getStrategicCardSelectionDescriptor(card) {
+    const text = getOracleResolutionTextForRoles(strategicRoleCardText(card)).replace(/[’]/g, "'");
+    const lower = text.toLowerCase();
+    const methods = new Set();
+    const scopes = new Set();
+    const operations = new Set();
+    const destinations = new Set();
+    const quantities = new Set();
+    const evidence = [];
+    const numberWords = {
+        one: 1, two: 2, three: 3, four: 4, five: 5,
+        six: 6, seven: 7, eight: 8, nine: 9, ten: 10
+    };
+    const quantityValue = value => {
+        const normalized = String(value || '').toLowerCase();
+        if (numberWords[normalized]) return numberWords[normalized];
+        if (/^\d+$/.test(normalized)) return Number(normalized);
+        return null;
+    };
+    const addQuantity = value => {
+        const amount = quantityValue(value);
+        if (Number.isFinite(amount) && amount > 0) quantities.add(amount);
+    };
+    const addEvidence = value => {
+        const snippet = String(value || '').replace(/\s+/g, ' ').trim().slice(0, 220);
+        if (snippet && !evidence.includes(snippet)) evidence.push(snippet);
+    };
+    const addLibrarySelection = (method, amount, snippet) => {
+        methods.add('library-filtering');
+        methods.add(method);
+        scopes.add('library-top');
+        operations.add('filter-top-cards');
+        addQuantity(amount);
+        addEvidence(snippet);
+    };
+
+    // Scry filters the top of the library by keeping or bottoming cards. Surveil makes a
+    // different decision: selected cards may go to the graveyard while the rest stay on top.
+    const keywordPattern = /\b(scry|surveil)\s+(one|two|three|four|five|six|seven|eight|nine|ten|x|\d+)\b/gi;
+    let match;
+    while ((match = keywordPattern.exec(text))) {
+        const method = match[1].toLowerCase();
+        const from = Math.max(0, match.index - 35);
+        const to = Math.min(text.length, match.index + match[0].length + 95);
+        addLibrarySelection(method, match[2], text.slice(from, to));
+        if (method === 'scry') {
+            operations.add('reorder-top-or-bottom');
+            destinations.add('library-top');
+            destinations.add('library-bottom');
+        } else {
+            operations.add('choose-top-cards-for-graveyard');
+            destinations.add('library-top');
+            destinations.add('graveyard');
+        }
+    }
+
+    // Looking at or revealing a bounded top-of-library group is selection only when the
+    // resolution actually lets the player choose, keep, arrange, bottom, or graveyard-place
+    // cards from that exposed group. A bare look/reveal is not enough.
+    const topWindowPattern = /\b(?:look at|reveal)\s+(?:the\s+)?top\s+(?:(one|two|three|four|five|six|seven|eight|nine|ten|x|\d+)\s+)?cards?\s+of\s+(?:your|a|the)\s+library\b/gi;
+    while ((match = topWindowPattern.exec(text))) {
+        const windowText = text.slice(match.index, Math.min(text.length, match.index + 420));
+        const hasChoiceOutcome =
+            /\b(?:choose|select|reveal|put|place|move)\b/i.test(windowText) &&
+            /\b(?:into your hand|to your hand|on(?:to)? the bottom|on(?:to)? the top|back in any order|into your graveyard|to your graveyard)\b/i.test(windowText);
+        if (!hasChoiceOutcome) continue;
+
+        addLibrarySelection('top-library-inspection', match[1] || 'one', windowText.slice(0, 220));
+        operations.add('inspect-top-cards');
+        if (/\b(?:into|to) your hand\b/i.test(windowText)) {
+            operations.add('choose-cards-for-hand');
+            destinations.add('hand');
+        }
+        if (/\bon(?:to)? the bottom\b/i.test(windowText)) {
+            operations.add('bottom-unselected-cards');
+            destinations.add('library-bottom');
+        }
+        if (/\b(?:back on top|on top of your library|back in any order)\b/i.test(windowText)) {
+            operations.add('reorder-top-cards');
+            destinations.add('library-top');
+        }
+        if (/\b(?:into|to) your graveyard\b/i.test(windowText)) {
+            operations.add('choose-cards-for-graveyard');
+            destinations.add('graveyard');
+        }
+        const typePattern = /\b(creature|artifact|enchantment|instant|sorcery|land|planeswalker|battle)\s+cards?\b/gi;
+        let typeMatch;
+        while ((typeMatch = typePattern.exec(windowText))) {
+            scopes.add(typeMatch[1].toLowerCase() + '-card');
+        }
+    }
+
+    // Looting and rummaging are hand-filtering operations, not extra card advantage:
+    // looting draws before discarding; rummaging discards before drawing.
+    const drawMatches = [...lower.matchAll(/\bdraw(?:s)?\s+(?:a|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+cards?\b/g)];
+    const discardMatches = [...lower.matchAll(/\bdiscard(?:s|ed)?\s+(?:a|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+cards?\b/g)];
+    let bestHandFilter = null;
+    for (const drawMatch of drawMatches) {
+        for (const discardMatch of discardMatches) {
+            const distance = Math.abs(drawMatch.index - discardMatch.index);
+            if (distance > 190) continue;
+            const start = Math.min(drawMatch.index, discardMatch.index);
+            const end = Math.max(
+                drawMatch.index + drawMatch[0].length,
+                discardMatch.index + discardMatch[0].length
+            );
+            const contextStart = Math.max(0, start - 100);
+            const context = lower.slice(contextStart, Math.min(lower.length, end + 45));
+            // Do not mistake a separate triggered reward for a loot/rummage action.
+            if (/\b(?:whenever|at the beginning of|at the end of)\b/i.test(context)) continue;
+            if (!bestHandFilter || distance < bestHandFilter.distance) {
+                bestHandFilter = { drawMatch, discardMatch, start, end, contextStart, context, distance };
+            }
+        }
+    }
+    if (bestHandFilter) {
+        const order = bestHandFilter.discardMatch.index < bestHandFilter.drawMatch.index
+            ? 'rummage' : 'loot';
+        methods.add('hand-filtering');
+        methods.add(order);
+        scopes.add('hand');
+        operations.add('filter-hand');
+        operations.add(order === 'rummage' ? 'discard-then-draw' : 'draw-then-discard');
+        destinations.add('hand');
+        destinations.add('graveyard');
+        const start = Math.max(0, bestHandFilter.start - 45);
+        const end = Math.min(text.length, bestHandFilter.end + 65);
+        addEvidence(text.slice(start, end));
+        addQuantity(bestHandFilter.drawMatch[0].match(/\b(a|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b/i)?.[1]);
+        addQuantity(bestHandFilter.discardMatch[0].match(/\b(a|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b/i)?.[1]);
+    }
+
+    return {
+        methods: [...methods].sort(),
+        scopes: [...scopes].sort(),
+        operations: [...operations].sort(),
+        destinations: [...destinations].sort(),
+        quantities: [...quantities].sort((a, b) => a - b),
+        evidence: evidence.slice(0, 6)
+    };
+}
+function getStrategicCostReductionDescriptor(parsedEffects = []) {
+    const scopes = new Set();
+    const amounts = new Set();
+    const payments = new Set();
+    const controllers = new Set();
+    const modes = new Set();
+    const uniqueSorted = values => [...new Set(values)].sort();
+
+    for (const effect of (Array.isArray(parsedEffects) ? parsedEffects : [])) {
+        if ((effect?.canonical?.function || effect?.function) !== 'cost_reduction') continue;
+        const params = effect?.canonical?.params || {};
+        const raw = String(effect?.raw || params.raw || effect?.parentRuleText || '');
+        const restrictions = Array.isArray(effect?.restriction) ? effect.restriction
+            : (Array.isArray(params.restriction) ? params.restriction : []);
+        const qualifier = String(effect?.costRestriction || params.costRestriction || '');
+        const scopeTokens = [...restrictions, ...qualifier.split(/\s+(?:and|or)\s+|\s+/)]
+            .map(value => String(value || '').trim().toLowerCase().replace(/[^a-z0-9-]+/g, ''))
+            .filter(value => value && !['spell', 'spells', 'you', 'cast', 'the', 'a', 'an', 'first'].includes(value));
+        for (const scope of scopeTokens) scopes.add(scope);
+        if (!scopeTokens.length) scopes.add('all-spells');
+
+        const amountValue = effect?.amount ?? params.amount ?? effect?.quantity ?? params.quantity;
+        const amount = amountValue === null || amountValue === undefined || amountValue === ''
+            ? null : Number(amountValue);
+        if (Number.isFinite(amount)) amounts.add(amount);
+
+        const manaCost = String(effect?.manaCost || params.manaCost || '').replace(/[{}]/g, '').trim().toLowerCase();
+        if (manaCost) payments.add(/^\d+$/.test(manaCost) ? 'generic:' + manaCost : 'mana:' + manaCost.replace(/\s+/g, ''));
+        else if (Number.isFinite(amount)) payments.add('generic:' + amount);
+
+        const controller = String(effect?.controller || params.controller || '').trim().toLowerCase();
+        if (controller) controllers.add(controller);
+        else if (/\byou\s+cast\b/i.test(raw)) controllers.add('you');
+        else if (/\bopponents?\s+cast\b/i.test(raw)) controllers.add('opponents');
+        else controllers.add('any-player');
+
+        modes.add(effect?.isStatic === true || params.isStatic === true
+            ? 'static' : (effect?.activationCost || params.activationCost ? 'activated' : 'other'));
+    }
+
+    return {
+        scopes: uniqueSorted(scopes),
+        amounts: [...amounts].sort((a, b) => a - b),
+        payments: uniqueSorted(payments),
+        controllers: uniqueSorted(controllers),
+        modes: uniqueSorted(modes)
+    };
+}
+
+function buildStrategicRoleEvidence(card, parsedEffects, role, anchors = []) {
+    const effects = (Array.isArray(parsedEffects) ? parsedEffects : [])
+        .filter(effect => effect && !effect.isCostEffect && !effect.canonical?.params?.isCostEffect);
+    const getFunction = effect => effect?.canonical?.function || effect?.function || '';
+    const cardText = strategicRoleCardText(card);
+    const explicitTapManaAbility = /\{t\}\s*:\s*add\s+(?:one|a)\s+mana\b/i.test(cardText);
+    const matchesRole = effect => {
+        const fn = getFunction(effect);
+        const raw = String(effect?.raw || effect?.parentRuleText || '');
+        if (role === 'fast_mana') return fn === 'mana_ability' ||
+            (explicitTapManaAbility && /\badd\b/i.test(raw));
+        if (role === 'tutor') return isStrategicCardTutorEffect(effect, card);
+        if (role === 'protection') return /\b(?:hexproof|shroud|indestructible|ward|protection from|prevent|phase out|regenerate|can't be the target|cannot be the target|can't be destroyed|cannot be destroyed|can't be countered|cannot be countered)\b/i.test(raw);
+        // Selection is synthesized from Oracle-level filtering evidence below. Do not borrow
+        // card_draw, mill, or recursion parser atoms as evidence for this separate role.
+        if (role === 'card_selection') return false;
+        if (role === 'spell_cost_reduction') return fn === 'cost_reduction';
+        if (role === 'single_target_removal') return ['removal', 'exile_removal'].includes(fn) &&
+            !/\b(?:destroy|exile)\s+(?:all|each)\s+(?:creatures?|permanents?|planeswalkers?|artifacts?|enchantments?)\b/i.test(raw);
+        if (role === 'board_wipe') return ['removal', 'exile_removal'].includes(fn) &&
+            /\b(?:destroy|exile)\s+(?:all|each)\s+(?:creatures?|permanents?|planeswalkers?|artifacts?|enchantments?)\b/i.test(raw);
+        if (role === 'bounce') return ['bounce', 'tuck'].includes(fn);
+        if (role === 'counterspell') return fn === 'counter';
+        if (role === 'burn') return fn === 'direct_damage';
+        if (role === 'graveyard_recursion') return ['reanimate', 'recursion'].includes(fn);
+        if (role === 'land_ramp' || role === 'catch_up_ramp') return ['ramp_tutor', 'tutor'].includes(fn) || /\b(?:put|return)\b[^.]{0,100}\bland\b[^.]{0,100}\b(?:onto|to) the battlefield\b/i.test(raw);
+        if (role === 'card_advantage_engine') return isDirectCardDrawOutcome(effect) || fn === 'card_draw' || /\b(?:draw|put|return)\b[^.;]{0,100}\b(?:card|cards|it|them)\b[^.;]{0,80}\b(?:into|to) your hand\b/i.test(raw);
+        if (['token_engine', 'token_production', 'token_multiplier'].includes(role)) return ['token_creation', 'token_multiplier'].includes(fn) || /\bcreate\b[^.;]{0,100}\btoken(?:s)?\b/i.test(raw);
+        if (role === 'sacrifice_outlet') return Array.isArray(effect?.activationCost?.parts) && effect.activationCost.parts.includes('sacrifice');
+        return true;
+    };
+    const roleEffects = effects.filter(matchesRole);
+    const fastManaEvidenceEffects = role === 'fast_mana'
+        ? roleEffects.filter(effect => getFunction(effect) === 'mana_ability' || effect?.action === 'add_mana')
+        : [];
+    const triggeredLandManaBonusText = role === 'fast_mana' &&
+        /\bwhenever\b[^.]{0,110}\bland\b[^.]{0,90}\bis tapped for mana\b[^.]{0,110}\badds?\b[^.]{0,70}\badditional\b/i.test(cardText);
+    const manaOutputAmounts = fastManaEvidenceEffects.map(effect => {
+        const params = effect?.canonical?.params || {};
+        const rawValue = effect?.manaOutputAmount ?? params.manaOutputAmount ??
+            effect?.manaNetAmount ?? params.manaNetAmount ??
+            effect?.amount ?? params.amount ?? effect?.quantity ?? params.quantity;
+        if (rawValue === null || rawValue === undefined || rawValue === '') return null;
+        const value = Number(rawValue);
+        return Number.isFinite(value) ? value : null;
+    }).filter(value => value !== null);
+    if (!manaOutputAmounts.length && triggeredLandManaBonusText) manaOutputAmounts.push(1);
+    if (!manaOutputAmounts.length && role === 'fast_mana') {
+        const inferredOutput = strategicRoleMaxNumber(parsedEffects, 'mana_ability');
+        if (Number.isFinite(inferredOutput) && inferredOutput > 0) manaOutputAmounts.push(inferredOutput);
+    }
+    const manaOutputModes = [...new Set(fastManaEvidenceEffects.map(effect => {
+        const params = effect?.canonical?.params || {};
+        const value = effect?.manaOutputMode ?? params.manaOutputMode ??
+            effect?.manaOutput?.mode ?? params.manaOutput?.mode;
+        return String(value || '').trim().toLowerCase();
+    }).filter(Boolean))];
+    if (!manaOutputModes.length && triggeredLandManaBonusText) manaOutputModes.push('fixed_color');
+    const manaEntryTapped = role === 'fast_mana'
+        ? /\benters(?: the battlefield)? tapped\b/i.test(cardText)
+        : null;
+    const manaSuspendDelayTurns = role === 'fast_mana'
+        ? Math.max(0, ...[...cardText.matchAll(/\bsuspend\s+(\d+)\s*[—-]/gi)].map(match => Number(match[1])).filter(Number.isFinite))
+        : null;
+    const manaUntapRestricted = role === 'fast_mana'
+        ? /\b(?:doesn't|does not) untap during (?:your|its|each) untap step\b/i.test(cardText)
+        : null;
+    const roleOwnsEvidence = ['tutor', 'protection', 'card_selection', 'spell_cost_reduction', 'single_target_removal', 'board_wipe', 'bounce',
+        'counterspell', 'burn', 'graveyard_recursion'].includes(role);
+    const evidenceEffects = roleOwnsEvidence ? roleEffects : (roleEffects.length ? roleEffects : effects);
+    const tutorDescriptor = role === 'tutor' ? getStrategicTutorSearchDescriptor(card) : { searchScopes: [], searchDestinations: [] };
+    const protectionDescriptor = role === 'protection' ? getStrategicProtectionDescriptor(card) : { methods: [], scopes: [], targets: [] };
+    const selectionDescriptor = role === 'card_selection' ? getStrategicCardSelectionDescriptor(card) : { methods: [], scopes: [], operations: [], destinations: [], quantities: [], evidence: [] };
+    const costReductionDescriptor = role === 'spell_cost_reduction' ? getStrategicCostReductionDescriptor(roleEffects)
+        : { scopes: [], amounts: [], payments: [], controllers: [], modes: [] };
+    const interactionDescriptor = ['single_target_removal', 'board_wipe', 'bounce'].includes(role)
+        ? getStrategicInteractionDescriptor(roleEffects) : { interactionMethods: [], interactionScopes: [], interactionTargets: [], interactionOutcomes: [] };
+    const recursionDescriptor = role === 'graveyard_recursion'
+        ? getStrategicRecursionDescriptor(roleEffects) : { recursionSources: [], recursionDestinations: [], recursionObjects: [], recursionMethods: [] };
+    const uniqueStrings = values => [...new Set(values.map(value => String(value || '').trim()).filter(Boolean))];
+    const actions = uniqueStrings(evidenceEffects.flatMap(effect => [
+        getFunction(effect), effect?.canonical?.params?.action, effect?.action
+    ]));
+    if (role === 'tutor' && roleEffects.length && !actions.includes('library_card_selection')) actions.push('library_card_selection');
+    if (role === 'protection' && protectionDescriptor.methods.length && !actions.includes('protection_effect')) actions.push('protection_effect');
+    if (role === 'card_selection' && selectionDescriptor.methods.length && !actions.includes('card_selection_filtering')) actions.push('card_selection_filtering');
+    if (role === 'spell_cost_reduction' && roleEffects.length && !actions.includes('spell_cost_reduction')) actions.push('spell_cost_reduction');
+    if (role === 'fast_mana' && explicitTapManaAbility && !actions.includes('mana_ability')) {
+        actions.push('mana_ability');
+    }
+    const resources = new Set();
+    const baseResources = {
+        fast_mana: ['mana'],
+        land_ramp: ['lands', 'mana'],
+        catch_up_ramp: ['lands', 'mana'],
+        card_advantage_engine: ['cards'],
+        token_engine: ['tokens', 'creatures'],
+        token_production: ['tokens', 'creatures'],
+        token_multiplier: ['tokens'],
+        sacrifice_outlet: ['creatures'],
+        tutor: ['cards'],
+        protection: ['permanents'],
+        card_selection: ['cards'],
+        spell_cost_reduction: ['mana']
+    };
+    (baseResources[role] || []).forEach(value => resources.add(value));
+    protectionDescriptor.targets.forEach(value => resources.add(value));
+    for (const effect of evidenceEffects) {
+        const fn = getFunction(effect);
+        if (fn === 'mana_ability' || effect?.action === 'add_mana') resources.add('mana');
+        if (fn === 'card_draw' || isDirectCardDrawOutcome(effect)) resources.add('cards');
+        if (fn === 'token_creation' || fn === 'token_multiplier') resources.add('tokens');
+        if (String(effect?.object || effect?.canonical?.params?.object || '').toLowerCase().includes('creature')) resources.add('creatures');
+        if (effect?.from) resources.add('zone:' + String(effect.from).toLowerCase());
+        if (effect?.to) resources.add('zone:' + String(effect.to).toLowerCase());
+    }
+
+    const timing = [];
+    const repeatability = [];
+    const costs = [];
+    const restrictions = [];
+    const pushUniqueRecord = (target, record) => {
+        const key = JSON.stringify(record);
+        if (!target.some(existing => JSON.stringify(existing) === key)) target.push(record);
+    };
+    for (const effect of evidenceEffects) {
+        const raw = String(effect?.raw || effect?.parentRuleText || '');
+        const triggerText = String(effect?.triggerConditionText || '').trim();
+        const triggerProfile = effect?.triggerProfile || effect?.canonical?.params?.triggerProfile || null;
+        const repeat = getEffectRepeatabilityProfile(effect);
+        const timingText = triggerText || raw;
+        const turnTiming = parseTurnTimingProfile(timingText);
+        if (triggerText) pushUniqueRecord(timing, { kind: 'event-trigger', text: triggerText, event: triggerProfile?.event || null });
+        if (turnTiming?.timingText) pushUniqueRecord(timing, { kind: 'turn-timing', text: turnTiming.timingText, cadence: turnTiming.cadence || null });
+        if (effect?.activationCost?.raw) {
+            pushUniqueRecord(costs, {
+                kind: 'activation',
+                raw: effect.activationCost.raw,
+                parts: Array.isArray(effect.activationCost.parts) ? effect.activationCost.parts.slice() : [],
+                manaMin: effect.activationCost.manaMin ?? null,
+                manaMax: effect.activationCost.manaMax ?? null
+            });
+        }
+        if (effect?.payCost) pushUniqueRecord(costs, { kind: 'additional-or-resource-cost', value: String(effect.payCost) });
+        const restrictionValues = Array.isArray(effect?.restriction) ? effect.restriction :
+            (Array.isArray(effect?.canonical?.params?.restriction) ? effect.canonical.params.restriction : []);
+        restrictionValues.forEach(value => restrictions.push(String(value)));
+        if (effect?.condition) restrictions.push('condition:' + String(effect.condition));
+        if (repeat && repeat.kind && repeat.kind !== 'unknown') {
+            pushUniqueRecord(repeatability, {
+                kind: repeat.kind,
+                group: repeat.cardLevelGroup || repeat.group || 'unknown',
+                confidence: Number.isFinite(Number(repeat.confidence)) ? Number(repeat.confidence) : null,
+                event: repeat.eventText || null
+            });
+        }
+    }
+    // Explicit tap-for-mana abilities may be represented by a generic parser atom. Preserve
+    // the actual repeatable activation and tap cost as role evidence without altering mechanics.
+    if (role === 'fast_mana' && explicitTapManaAbility) {
+        pushUniqueRecord(repeatability, {
+            kind: 'repeatable_activation',
+            group: 'repeatable_engine',
+            confidence: 0.88,
+            event: 'tap to add mana'
+        });
+        if (!costs.some(cost => cost.kind === 'activation')) {
+            pushUniqueRecord(costs, {
+                kind: 'activation',
+                raw: '{T}',
+                parts: ['tap'],
+                manaMin: 0,
+                manaMax: 0
+            });
+        }
+    }
+    // The mana-boosting land-trigger fallback above has no canonical mana atom to
+    // annotate. Retain the Oracle evidence explicitly instead of presenting a generic parse
+    // as if it were the source of the role.
+    if (role === 'fast_mana' && /\bwhenever\b[^.]{0,110}\bland\b[^.]{0,90}\bis tapped for mana\b[^.]{0,110}\badds?\b[^.]{0,70}\badditional\b/i.test(strategicRoleCardText(card))) {
+        actions.push('triggered_mana_bonus');
+        pushUniqueRecord(timing, {
+            kind: 'event-trigger',
+            text: (strategicRoleCardText(card).match(/\bwhenever\b[^,.;]+/i) || [])[0] || 'Whenever a land is tapped for mana',
+            event: 'land_tapped_for_mana'
+        });
+        pushUniqueRecord(repeatability, {
+            kind: 'repeatable_trigger',
+            group: 'repeatable_engine',
+            confidence: 0.76,
+            event: 'land tapped for mana'
+        });
+    }
+
+    const printedCost = String(card?.mana_cost || '').trim();
+    if (printedCost) {
+        pushUniqueRecord(costs, {
+            kind: 'printed-mana-cost',
+            raw: printedCost,
+            manaValue: Number.isFinite(Number(card?.mana_value ?? card?.cmc)) ? Number(card.mana_value ?? card.cmc) : null
+        });
+    }
+    const confidenceEvidence = [];
+    if (actions.length) confidenceEvidence.push('actions');
+    if (resources.size) confidenceEvidence.push('resources');
+    if (timing.length) confidenceEvidence.push('timing');
+    if (repeatability.length) confidenceEvidence.push('repeatability');
+    if (costs.length) confidenceEvidence.push('costs');
+    if (uniqueStrings(restrictions).length) confidenceEvidence.push('restrictions');
+    if (selectionDescriptor.methods.length) confidenceEvidence.push('selection');
+    if (costReductionDescriptor.scopes.length) confidenceEvidence.push('cost-reduction');
+    if (interactionDescriptor.interactionMethods.length) confidenceEvidence.push('interaction');
+    if (recursionDescriptor.recursionMethods.length) confidenceEvidence.push('recursion');
+    const parseConfidence = repeatability.length
+        ? repeatability.reduce((sum, item) => sum + (Number(item.confidence) || 0.55), 0) / repeatability.length
+        : 0.55;
+    const confidence = Math.max(0.35, Math.min(0.98,
+        0.30 + confidenceEvidence.length * 0.075 + parseConfidence * 0.10 + Math.min(4, anchors.length) * 0.015
+    ));
+    return {
+        actions,
+        resources: [...resources],
+        timing,
+        repeatability,
+        costs,
+        restrictions: uniqueStrings(restrictions),
+        searchScopes: tutorDescriptor.searchScopes,
+        searchDestinations: tutorDescriptor.searchDestinations,
+        protectionMethods: protectionDescriptor.methods,
+        protectionScopes: protectionDescriptor.scopes,
+        protectionTargets: protectionDescriptor.targets,
+        selectionMethods: selectionDescriptor.methods,
+        selectionScopes: selectionDescriptor.scopes,
+        selectionOperations: selectionDescriptor.operations,
+        selectionDestinations: selectionDescriptor.destinations,
+        selectionQuantities: selectionDescriptor.quantities,
+        selectionEvidence: selectionDescriptor.evidence,
+        costReductionScopes: costReductionDescriptor.scopes,
+        costReductionAmounts: costReductionDescriptor.amounts,
+        costReductionPayments: costReductionDescriptor.payments,
+        costReductionControllers: costReductionDescriptor.controllers,
+        costReductionModes: costReductionDescriptor.modes,
+        ...interactionDescriptor,
+        ...recursionDescriptor,
+        manaOutputAmounts: role === 'fast_mana' ? [...new Set(manaOutputAmounts)].sort((a, b) => a - b) : [],
+        manaOutputModes: role === 'fast_mana' ? manaOutputModes : [],
+        manaEntryTapped,
+        manaSuspendDelayTurns,
+        manaUntapRestricted,
+        confidence,
+        confidenceEvidence,
+        effectCount: role === 'card_selection' ? selectionDescriptor.evidence.length : evidenceEffects.length
+    };
+}
+
 function inferStrategicRoleProfileUncached(card, parsedEffects = [], intentText = '') {
     const text = strategicRoleCardText(card);
     const lower = `${text} ${String(intentText || '')}`.toLowerCase();
+    const outcomeLower = getOracleResolutionTextForRoles(text).toLowerCase();
     const typeLine = String(card?.type_line || '').toLowerCase();
     annotateEffectRepeatability(card, parsedEffects, text);
     const roles = [];
@@ -9874,24 +10823,69 @@ function inferStrategicRoleProfileUncached(card, parsedEffects = [], intentText 
         /\bpay\b|\{t\}|\b:\s*(?:add|draw|return|exile|search|create)/i.test(text);
     const permanent = /\b(?:creature|artifact|enchantment|planeswalker|land|battle)\b/.test(typeLine);
 
+    const costReductionEffects = (parsedEffects || []).filter(effect =>
+        effect?.canonical?.function === 'cost_reduction' && !effect?.isCostEffect && !effect?.canonical?.params?.isCostEffect
+    );
+    if (costReductionEffects.length) {
+        const costReduction = getStrategicCostReductionDescriptor(costReductionEffects);
+        strategicRoleAdd(roles, 'spell_cost_reduction', 0.84, [
+            'spell cost reduction',
+            costReduction.scopes.includes('all-spells') ? 'broad spell scope' : 'qualified spell scope',
+            costReduction.amounts.length ? 'explicit mana discount' : 'cost modifier'
+        ]);
+    }
+
     // Fast mana is measured relative to the ordinary land-drop baseline. A land producing
     // two mana contributes one extra mana; a nonland rock producing one mana also contributes one.
     // A basic one-mana land contributes no acceleration and must not receive this role.
     const maxMana = strategicRoleMaxNumber(parsedEffects, 'mana_ability');
-    if (functions.has('mana_ability')) {
+    const explicitTapManaAbility = /\{t\}\s*:\s*add\s+(?:one|a)\s+mana\b/i.test(text);
+    const roleMaxMana = Math.max(maxMana, explicitTapManaAbility ? 1 : 0);
+    // Wild Growth-style land auras use a triggered bonus instead of a parsed activated mana
+    // ability. The parser can preserve this as generic trigger text, so recognize the explicit
+    // rules pattern here without relaxing the generic tutor/mana rules for unrelated cards.
+    const triggeredLandManaBonus = /\bwhenever\b[^.]{0,110}\bland\b[^.]{0,90}\bis tapped for mana\b[^.]{0,110}\badds?\b[^.]{0,70}\badditional\b/i.test(lower);
+    if (functions.has('mana_ability') || triggeredLandManaBonus || explicitTapManaAbility) {
         const isLand = /\bland\b/.test(typeLine);
         const lowCostNonlandPermanent = permanent && !isLand && Number.isFinite(card?.cmc) && card.cmc <= 2;
-        if (maxMana >= 2) {
+        const manaEffects = (parsedEffects || []).filter(effect => effect?.canonical?.function === 'mana_ability');
+        const manaEffectIsRepeatable = manaEffects.some(effect => getEffectRepeatabilityProfile(effect)?.group === 'repeatable_engine');
+        const manaEffectIsActivated = manaEffects.some(effect => getEffectRepeatabilityProfile(effect)?.kind === 'repeatable_activation');
+        if (triggeredLandManaBonus) {
+            strategicRoleAdd(roles, 'fast_mana', 0.70, [
+                'repeatable tapped-land mana trigger',
+                'additional mana from an enchanted land'
+            ]);
+        } else if (roleMaxMana >= 2) {
             strategicRoleAdd(roles, 'fast_mana', 0.82, ['reusable mana production', 'multiple incremental mana per activation'], lowCostNonlandPermanent ? 0.05 : 0);
-        } else if ((lowCostNonlandPermanent || isLand) && maxMana >= 1 && activated) {
-            strategicRoleAdd(roles, 'fast_mana', 0.64, ['early permanent mana source', 'incremental activated mana ability']);
+        } else if ((lowCostNonlandPermanent || isLand) && roleMaxMana >= 1 && (manaEffectIsActivated || manaEffectIsRepeatable || activated || explicitTapManaAbility)) {
+            strategicRoleAdd(roles, 'fast_mana', 0.64, [
+                'early permanent mana source',
+                manaEffectIsRepeatable && !manaEffectIsActivated ? 'repeatable triggered mana production' : 'incremental activated mana ability'
+            ]);
         }
+    }
+
+    // Sacrifice outlets use sacrifice as an activated ability cost, not merely as a one-shot
+    // spell's additional cost. Keeping this distinction excludes Village Rites / Deadly Dispute
+    // while recognizing Ashnod's Altar, Goblin Bombardment, and Spawning Pit.
+    const activatedSacrificeCosts = (parsedEffects || []).filter(effect =>
+        !effect?.isCostEffect && !effect?.canonical?.params?.isCostEffect &&
+        Array.isArray(effect?.activationCost?.parts) && effect.activationCost.parts.includes('sacrifice')
+    );
+    if (permanent && activatedSacrificeCosts.length) {
+        strategicRoleAdd(roles, 'sacrifice_outlet', 0.80, [
+            'sacrifice creature as activated cost',
+            'repeatable activated outlet'
+        ]);
     }
 
     // Land ramp / catch-up ramp. These rely on explicit library/basic-land language plus moving
     // a land into play or a known catch-up condition. This is intentionally narrower than "tutor".
-    const searchesLand = functions.has('ramp_tutor') || (functions.has('tutor') && /\b(?:basic|land|plains|island|swamp|mountain|forest)\b/.test(lower));
+    const landRampSearchEffects = (parsedEffects || []).filter(effect => isStrategicLandRampSearchEffect(effect, card));
+    const searchesLand = landRampSearchEffects.length > 0;
     const putLandIntoPlay = /\bsearch your library\b[^.]{0,120}\b(?:land|basic land|plains|island|swamp|mountain|forest)\b[^.]{0,120}\bput (?:it|that card|the card)\b[^.]{0,60}\b(?:onto|to) the battlefield\b/.test(lower)
+        || /\bsearch your library\b[^.]{0,220}\bland cards?\b[^.]{0,160}\bput\b[^.]{0,80}\b(?:one|one of those|one of those cards|that card|those cards|them)\b[^.]{0,70}\b(?:onto|to) the battlefield\b/.test(lower)
         || /\b(?:put|return)\b[^.]{0,120}\b(?:land|basic land|plains|island|swamp|mountain|forest)\b[^.]{0,60}\b(?:onto|to) the battlefield\b/.test(lower);
     if (searchesLand && putLandIntoPlay) {
         const catchUp = /\b(?:opponent|opponents)\b[^.]{0,90}\b(?:more lands|more land)\b|\bfewer lands\b|\bif an opponent controls more lands\b/.test(lower);
@@ -9902,9 +10896,10 @@ function inferStrategicRoleProfileUncached(card, parsedEffects = [], intentText 
     // Recurring card advantage engine: a draw effect alone is too broad. Require repeated timing,
     // an activated resource payment, or explicit top-of-library/exile-to-hand acquisition. This
     // intentionally catches Arena, Dark Confidant and Necropotence despite different wording.
-    const directDraw = /\bdraw\s+(?:a|one|two|three|four|five|x)\s+cards?\b/.test(lower);
-    const handAcquisition = /\b(?:put|puts|return|returns)\b[^.]{0,90}\b(?:card|cards|that card|those cards)\b[^.]{0,50}\b(?:into|to) your hand\b/.test(lower);
-    const topCardAcquisition = /\b(?:reveal|exile)\s+the top card\b[^.]{0,100}\b(?:hand|put it into your hand|cards? exiled)\b/.test(lower);
+    const directDraw = (parsedEffects || []).some(isDirectCardDrawOutcome) ||
+        /\bdraw\s+(?:a|one|two|three|four|five|x)\s+cards?\b/.test(outcomeLower);
+    const handAcquisition = /\b(?:put|puts|return|returns)\b[^.]{0,90}\b(?:card|cards|that card|those cards)\b[^.]{0,50}\b(?:into|to) your hand\b/.test(outcomeLower);
+    const topCardAcquisition = /\b(?:reveal|exile)\s+the top card\b[^.]{0,100}\b(?:hand|put it into your hand|cards? exiled)\b/.test(outcomeLower);
     const recurringAcquisition = directDraw || handAcquisition || topCardAcquisition;
     const acquisitionText = /\bdraw(?:s)?\s+(?:a|one|two|three|four|five|\d+|x)\s+cards?\b|\b(?:put|puts|return|returns)\b[^.;]{0,100}\b(?:card|cards|it|them)\b[^.;]{0,60}\b(?:into|to) your hand\b|\b(?:reveal|exile)\s+the top card\b/i;
     const acquisitionIsRepeatable = (parsedEffects || []).some(e => {
@@ -9915,12 +10910,9 @@ function inferStrategicRoleProfileUncached(card, parsedEffects = [], intentText 
         // put it into your hand". The action atom can contain only "reveal"/"exile";
         // use its parent clause as the acquisition evidence, while repeatability still
         // comes from this same effect's annotated trigger/activation profile.
-        const acquisitionContext = [
-            e?.raw,
-            e?.contextClause,
-            e?.parentClauseRaw,
-            e?.canonical?.params?.raw
-        ].filter(Boolean).join(' ');
+        // Trigger context may itself contain "draw a card" (for example Psychic Corrosion).
+        // Acquisition must be evidenced by the effect's own resolution text, never its trigger.
+        const acquisitionContext = String(e?.raw || e?.canonical?.params?.raw || '');
         return e?.canonical?.function === 'card_draw' || acquisitionText.test(acquisitionContext);
     });
     // Investigate grants a reusable Clue token, whose rules-defined {2}, sacrifice it: draw a card
@@ -9945,6 +10937,16 @@ function inferStrategicRoleProfileUncached(card, parsedEffects = [], intentText 
     if (functions.has('token_multiplier') || /\b(?:twice|double|two times)\b[^.]{0,70}\b(?:token|tokens)\b/.test(lower)) {
         strategicRoleAdd(roles, 'token_multiplier', 0.90, ['token multiplication']);
     }
+    // Token production is a deck role even when the maker is a one-shot spell. Keep
+    // repeatability as separate evidence so a one-time token burst does not masquerade as an
+    // engine; token multipliers are included as token-board production support as well.
+    if (functions.has('token_creation') || functions.has('token_multiplier')) {
+        strategicRoleAdd(roles, 'token_production', 0.72, [
+            functions.has('token_creation') ? 'creates creature or artifact tokens' : 'increases token output',
+            'token-board development'
+        ]);
+    }
+
     const repeatableTokenCreation = hasRepeatableEffectForFunctions(parsedEffects, ['token_creation']);
     if (repeatableTokenCreation) {
         strategicRoleAdd(roles, 'token_engine', 0.78, ['token creation', 'repeated creation']);
@@ -9991,8 +10993,28 @@ function inferStrategicRoleProfileUncached(card, parsedEffects = [], intentText 
     if (functions.has('reanimate') || functions.has('recursion')) {
         strategicRoleAdd(roles, 'graveyard_recursion', 0.88, ['graveyard return']);
     }
-    if (functions.has('tutor') || functions.has('ramp_tutor')) {
-        strategicRoleAdd(roles, 'tutor', 0.72, ['search library']);
+    const cardTutorEffects = (parsedEffects || []).filter(effect => isStrategicCardTutorEffect(effect, card));
+    if (cardTutorEffects.length) {
+        strategicRoleAdd(roles, 'tutor', 0.74, ['search library for a selected card', 'card selection']);
+    }
+    const protectionDescriptor = getStrategicProtectionDescriptor(card);
+    if (protectionDescriptor.methods.length && protectionDescriptor.scopes.length) {
+        strategicRoleAdd(roles, 'protection', 0.74, [
+            'defensive effect',
+            protectionDescriptor.scopes[0] + ' protection',
+            protectionDescriptor.methods[0]
+        ]);
+    }
+    const cardSelectionDescriptor = getStrategicCardSelectionDescriptor(card);
+    if (cardSelectionDescriptor.methods.length && cardSelectionDescriptor.scopes.length) {
+        const specificMethod = cardSelectionDescriptor.methods.find(method =>
+            method !== 'library-filtering' && method !== 'hand-filtering'
+        ) || cardSelectionDescriptor.methods[0];
+        strategicRoleAdd(roles, 'card_selection', 0.74, [
+            'card selection and filtering',
+            'selection method: ' + specificMethod,
+            'selection scope: ' + cardSelectionDescriptor.scopes[0]
+        ]);
     }
     const repeatableDiscard = hasRepeatableEffectForFunctions(parsedEffects, ['discard']);
     const repeatableMill = hasRepeatableEffectForFunctions(parsedEffects, ['mill']);
@@ -10015,8 +11037,14 @@ function inferStrategicRoleProfileUncached(card, parsedEffects = [], intentText 
         strategicRoleAdd(roles, 'life_loss_engine', repeatableLifeLoss ? 0.72 : 0.63, ['life loss', opponentUpkeepLifeLoss ? 'opponent upkeep trigger' : null]);
     }
 
+    for (const roleRecord of roles) {
+        roleRecord.evidence = buildStrategicRoleEvidence(card, parsedEffects, roleRecord.role, roleRecord.anchors);
+        roleRecord.confidence = roleRecord.evidence.confidence;
+    }
     roles.sort((a, b) => b.score - a.score);
-    return roles.slice(0, 4);
+    // Keep every supported label. A card can accelerate mana, create tokens, and provide
+    // sacrifice utility at the same time; cutting the profile to four labels hid real roles.
+    return roles;
 }
 
 
@@ -10052,6 +11080,293 @@ function inferStrategicRoleProfile(card, parsedEffects = [], intentText = '') {
     return profile;
 }
 
+// Structured-evidence scoring is enabled only for role families with curated positive and
+// negative pairs. Other role families retain the prior formula until they have equivalent
+// benchmark coverage, preventing a new generic role lift from displacing exact mechanic matches.
+const STRUCTURED_ROLE_SCORING_GROUPS = new Set([
+    'acceleration', 'card_advantage', 'tokens', 'sacrifice_outlet', 'tutor', 'protection', 'selection',
+    'targeted_removal', 'graveyard_recursion', 'cost_reduction'
+]);
+
+// Compare the evidence supporting a shared deck role without borrowing the mechanical score.
+// Group-level action normalization intentionally recognizes different implementations of the
+// same deck job (mana ability vs land ramp, token maker vs multiplier, and so on). The mechanical
+// channel still compares their actual actions, costs, parameters, and effect relationships.
+function calculateStrategicRoleEvidenceSimilarity(sourceRole, candidateRole) {
+    const sourceEvidence = sourceRole?.evidence || {};
+    const candidateEvidence = candidateRole?.evidence || {};
+    const sourceGroup = sourceRole?.group || STRATEGIC_ROLE_GROUPS[sourceRole?.role] || sourceRole?.role || '';
+    const candidateGroup = candidateRole?.group || STRATEGIC_ROLE_GROUPS[candidateRole?.role] || candidateRole?.role || '';
+    const sharedGroup = sourceGroup && sourceGroup === candidateGroup ? sourceGroup : '';
+
+    const normalizedSet = values => new Set((Array.isArray(values) ? values : [])
+        .map(value => String(value ?? '').trim().toLowerCase())
+        .filter(Boolean));
+    const diceSimilarity = (left, right) => {
+        const a = normalizedSet(left);
+        const b = normalizedSet(right);
+        // Missing evidence on both cards is neutral, not a contradiction. Evidence present on
+        // only one side is a real mismatch and should not receive a free similarity bonus.
+        if (!a.size && !b.size) return 0.5;
+        if (!a.size || !b.size) return 0;
+        let overlap = 0;
+        for (const value of a) if (b.has(value)) overlap++;
+        return (2 * overlap) / (a.size + b.size);
+    };
+
+    const roleActions = (evidence, role, group) => {
+        const actions = Array.isArray(evidence?.actions) ? evidence.actions.filter(Boolean) : [];
+        if (!actions.length) return [];
+        // These are deck-job equivalences, not claims that the underlying rules text is the same.
+        if (group === 'targeted_removal') return ['targeted_permanent_removal'];
+        if (group === 'mass_removal') return ['mass_permanent_removal'];
+        if (group === 'graveyard_recursion') return ['graveyard_recovery'];
+        if (group === 'acceleration') return ['mana_acceleration'];
+        if (group === 'tokens') return ['token_board_development'];
+        if (group === 'card_advantage') return ['card_acquisition'];
+        if (group === 'tutor') return ['library_card_selection'];
+        if (group === 'protection') return ['protection_effect'];
+        if (group === 'selection') return ['card_selection_filtering'];
+        if (group === 'cost_reduction') return ['spell_cost_reduction'];
+        if (group === 'sacrifice_outlet') {
+            const hasRepeatableSacrificeCost = (evidence?.costs || []).some(cost =>
+                cost?.kind === 'activation' && Array.isArray(cost.parts) && cost.parts.includes('sacrifice')
+            );
+            if (hasRepeatableSacrificeCost) return ['activated_sacrifice_outlet'];
+        }
+        return actions;
+    };
+    const activationCostParts = evidence => (evidence?.costs || [])
+        .filter(cost => cost?.kind === 'activation')
+        .flatMap(cost => Array.isArray(cost.parts) ? cost.parts : []);
+    const printedManaValues = evidence => (evidence?.costs || [])
+        .filter(cost => cost?.kind === 'printed-mana-cost' &&
+            cost.manaValue !== null && cost.manaValue !== undefined && cost.manaValue !== '' &&
+            Number.isFinite(Number(cost.manaValue)))
+        .map(cost => Number(cost.manaValue));
+    const repeatabilityGroups = evidence => (evidence?.repeatability || [])
+        .map(item => item?.group)
+        .filter(value => value && value !== 'unknown');
+    const repeatabilityKinds = evidence => (evidence?.repeatability || [])
+        .map(item => item?.kind)
+        .filter(value => value && value !== 'unknown');
+
+    // Repeatability is an important method distinction, but it should not erase a valid deck
+    // role when the role family explicitly includes both recurring and one-shot implementations.
+    // These compatibility values are deterministic and limited to the curated acceleration and
+    // token groups; recurring card advantage and sacrifice outlets keep their stricter comparison.
+    const repeatabilityCompatibility = (left, right, facet) => {
+        const base = diceSimilarity(left, right);
+        const sourceGroups = normalizedSet(repeatabilityGroups(sourceEvidence));
+        const candidateGroups = normalizedSet(repeatabilityGroups(candidateEvidence));
+        const sourceKinds = normalizedSet(repeatabilityKinds(sourceEvidence));
+        const candidateKinds = normalizedSet(repeatabilityKinds(candidateEvidence));
+        const sourceRecurring = sourceGroups.has('repeatable_engine');
+        const candidateRecurring = candidateGroups.has('repeatable_engine');
+        const sourceOneShot = sourceGroups.has('single_use') || sourceKinds.has('one_shot');
+        const candidateOneShot = candidateGroups.has('single_use') || candidateKinds.has('one_shot');
+
+        if (sourceRecurring && candidateRecurring) {
+            if (sharedGroup === 'acceleration') {
+                return Math.max(base, facet === 'groups' ? 0.90 : 0.60);
+            }
+            if (sharedGroup === 'tokens') {
+                return Math.max(base, facet === 'groups' ? 0.90 : 0.55);
+            }
+        }
+
+        const recurringVersusOneShot = (sourceRecurring && candidateOneShot) ||
+            (candidateRecurring && sourceOneShot);
+        if (recurringVersusOneShot) {
+            if (sharedGroup === 'acceleration') return Math.max(base, 0.55);
+            if (sharedGroup === 'tokens') return Math.max(base, 0.45);
+        }
+        return base;
+    };
+    const timingSignatures = evidence => (evidence?.timing || [])
+        .filter(item => item?.kind)
+        .map(item => `${String(item.kind).trim().toLowerCase()}:${String(item.event || '').trim().toLowerCase()}`);
+    const restrictions = evidence => (evidence?.restrictions || [])
+        .map(value => String(value || '').trim().toLowerCase())
+        .filter(Boolean);
+    const numericSimilarity = (left, right) => {
+        const a = Array.isArray(left) ? left.filter(Number.isFinite) : [];
+        const b = Array.isArray(right) ? right.filter(Number.isFinite) : [];
+        if (!a.length && !b.length) return 0.5;
+        if (!a.length || !b.length) return 0;
+        const directed = (values, other) => values.reduce((sum, value) => {
+            const best = Math.max(...other.map(candidate =>
+                Math.max(0, 1 - Math.abs(value - candidate) / Math.max(Math.abs(value), Math.abs(candidate), 1))
+            ));
+            return sum + best;
+        }, 0) / values.length;
+        return (directed(a, b) + directed(b, a)) / 2;
+    };
+
+    // These role families need explicit search/shielding evidence. A card must first earn
+    // the role from its own rules effect; similarity alone never creates a role match.
+    const tutorScopeSimilarity = (left, right) => {
+        const a = normalizedSet(left);
+        const b = normalizedSet(right);
+        if (!a.size && !b.size) return 0.5;
+        if (!a.size || !b.size) return 0;
+        if (a.has('any-card') || b.has('any-card')) return 0.75;
+        return diceSimilarity(left, right);
+    };
+    const tutorDestinationSimilarity = (left, right) => {
+        const a = normalizedSet(left);
+        const b = normalizedSet(right);
+        if (!a.size && !b.size) return 0.5;
+        if (!a.size || !b.size) return 0;
+        return [...a].some(value => b.has(value)) ? diceSimilarity(left, right) : 0.55;
+    };
+    const costReductionScopeSimilarity = (left, right) => {
+        const a = normalizedSet(left);
+        const b = normalizedSet(right);
+        if (!a.size && !b.size) return 0.5;
+        if (!a.size || !b.size) return 0;
+        const aUniversal = a.has('all-spells');
+        const bUniversal = b.has('all-spells');
+        if (aUniversal && bUniversal) return 1;
+        // A universal reducer is useful, but it does not preserve a multi-colour or card-type
+        // restriction as closely as a reducer for one of the source's named scopes.
+        if (aUniversal || bUniversal) {
+            const narrower = aUniversal ? b : a;
+            return narrower.size > 1 ? 0.60 : 0.76;
+        }
+        return diceSimilarity(left, right);
+    };
+
+    // Zone movement is deliberately omitted from the broad resource facet: graveyard/hand/
+    // library destinations are useful mechanic detail, but should not erase a shared deck role.
+    const resources = evidence => (evidence?.resources || [])
+        .filter(value => !String(value || '').startsWith('zone:'));
+
+    if (sharedGroup === 'cost_reduction') {
+        const costReductionFacets = [
+            [diceSimilarity(resources(sourceEvidence), resources(candidateEvidence)), 0.06],
+            [diceSimilarity(roleActions(sourceEvidence, sourceRole?.role, sharedGroup), roleActions(candidateEvidence, candidateRole?.role, sharedGroup)), 0.18],
+            [costReductionScopeSimilarity(sourceEvidence.costReductionScopes, candidateEvidence.costReductionScopes), 0.33],
+            [numericSimilarity(sourceEvidence.costReductionAmounts, candidateEvidence.costReductionAmounts), 0.12],
+            [diceSimilarity(sourceEvidence.costReductionPayments, candidateEvidence.costReductionPayments), 0.14],
+            [diceSimilarity(sourceEvidence.costReductionControllers, candidateEvidence.costReductionControllers), 0.08],
+            [diceSimilarity(sourceEvidence.costReductionModes, candidateEvidence.costReductionModes), 0.05],
+            [diceSimilarity(restrictions(sourceEvidence), restrictions(candidateEvidence)), 0.04]
+        ];
+        return Math.max(0, Math.min(1, costReductionFacets.reduce((sum, [score, weight]) => sum + score * weight, 0)));
+    }
+
+    // Actions remain normalized to their deck-job family so different methods can still match
+    // strategically. The added kind/cost/timing facets distinguish how that job is performed:
+    // an event-triggered draw engine is not identical to a static replacement that doubles draws.
+    if (sharedGroup === 'acceleration' &&
+        sourceRole?.role === 'fast_mana' && candidateRole?.role === 'fast_mana') {
+        const booleanSimilarity = (left, right) => left == null && right == null
+            ? 0.5
+            : (left === right ? 1 : 0);
+        const fastManaFacets = [
+            [diceSimilarity(resources(sourceEvidence), resources(candidateEvidence)), 0.04],
+            [diceSimilarity(roleActions(sourceEvidence, sourceRole?.role, sharedGroup), roleActions(candidateEvidence, candidateRole?.role, sharedGroup)), 0.05],
+            [numericSimilarity(sourceEvidence.manaOutputAmounts, candidateEvidence.manaOutputAmounts), 0.18],
+            [diceSimilarity(sourceEvidence.manaOutputModes, candidateEvidence.manaOutputModes), 0.05],
+            [repeatabilityCompatibility(repeatabilityGroups(sourceEvidence), repeatabilityGroups(candidateEvidence), 'groups'), 0.05],
+            [repeatabilityCompatibility(repeatabilityKinds(sourceEvidence), repeatabilityKinds(candidateEvidence), 'kinds'), 0.04],
+            [diceSimilarity(activationCostParts(sourceEvidence), activationCostParts(candidateEvidence)), 0.05],
+            [numericSimilarity(printedManaValues(sourceEvidence), printedManaValues(candidateEvidence)), 0.28],
+            [booleanSimilarity(sourceEvidence.manaEntryTapped, candidateEvidence.manaEntryTapped), 0.12],
+            [numericSimilarity([Number(sourceEvidence.manaSuspendDelayTurns) || 0], [Number(candidateEvidence.manaSuspendDelayTurns) || 0]), 0.11],
+            [booleanSimilarity(sourceEvidence.manaUntapRestricted, candidateEvidence.manaUntapRestricted), 0.03]
+        ];
+        return Math.max(0, Math.min(1, fastManaFacets.reduce((sum, [score, weight]) => sum + score * weight, 0)));
+    }
+
+    if (sharedGroup === 'tutor') {
+        const tutorFacets = [
+            [diceSimilarity(resources(sourceEvidence), resources(candidateEvidence)), 0.20],
+            [diceSimilarity(roleActions(sourceEvidence, sourceRole?.role, sharedGroup), roleActions(candidateEvidence, candidateRole?.role, sharedGroup)), 0.22],
+            [tutorScopeSimilarity(sourceEvidence.searchScopes, candidateEvidence.searchScopes), 0.14],
+            [tutorDestinationSimilarity(sourceEvidence.searchDestinations, candidateEvidence.searchDestinations), 0.10],
+            [repeatabilityCompatibility(repeatabilityGroups(sourceEvidence), repeatabilityGroups(candidateEvidence), 'groups'), 0.08],
+            [repeatabilityCompatibility(repeatabilityKinds(sourceEvidence), repeatabilityKinds(candidateEvidence), 'kinds'), 0.06],
+            [diceSimilarity(activationCostParts(sourceEvidence), activationCostParts(candidateEvidence)), 0.08],
+            [numericSimilarity(printedManaValues(sourceEvidence), printedManaValues(candidateEvidence)), 0.07],
+            [diceSimilarity(timingSignatures(sourceEvidence), timingSignatures(candidateEvidence)), 0.03],
+            [diceSimilarity(restrictions(sourceEvidence), restrictions(candidateEvidence)), 0.02]
+        ];
+        return Math.max(0, Math.min(1, tutorFacets.reduce((sum, [score, weight]) => sum + score * weight, 0)));
+    }
+    if (sharedGroup === 'protection') {
+        const protectionFacets = [
+            [diceSimilarity(resources(sourceEvidence), resources(candidateEvidence)), 0.10],
+            [diceSimilarity(roleActions(sourceEvidence, sourceRole?.role, sharedGroup), roleActions(candidateEvidence, candidateRole?.role, sharedGroup)), 0.16],
+            [diceSimilarity(sourceEvidence.protectionMethods, candidateEvidence.protectionMethods), 0.24],
+            [diceSimilarity(sourceEvidence.protectionScopes, candidateEvidence.protectionScopes), 0.22],
+            [diceSimilarity(sourceEvidence.protectionTargets, candidateEvidence.protectionTargets), 0.12],
+            [diceSimilarity(repeatabilityGroups(sourceEvidence), repeatabilityGroups(candidateEvidence)), 0.05],
+            [diceSimilarity(repeatabilityKinds(sourceEvidence), repeatabilityKinds(candidateEvidence)), 0.04],
+            [diceSimilarity(activationCostParts(sourceEvidence), activationCostParts(candidateEvidence)), 0.03],
+            [numericSimilarity(printedManaValues(sourceEvidence), printedManaValues(candidateEvidence)), 0.02],
+            [diceSimilarity(timingSignatures(sourceEvidence), timingSignatures(candidateEvidence)), 0.01],
+            [diceSimilarity(restrictions(sourceEvidence), restrictions(candidateEvidence)), 0.01]
+        ];
+        return Math.max(0, Math.min(1, protectionFacets.reduce((sum, [score, weight]) => sum + score * weight, 0)));
+    }
+    if (sharedGroup === 'targeted_removal') {
+        const interactionFacets = [
+            [diceSimilarity(resources(sourceEvidence), resources(candidateEvidence)), 0.10],
+            [diceSimilarity(roleActions(sourceEvidence, sourceRole?.role, sharedGroup), roleActions(candidateEvidence, candidateRole?.role, sharedGroup)), 0.12],
+            [diceSimilarity(sourceEvidence.interactionMethods, candidateEvidence.interactionMethods), 0.24],
+            [diceSimilarity(sourceEvidence.interactionScopes, candidateEvidence.interactionScopes), 0.14],
+            [diceSimilarity(sourceEvidence.interactionTargets, candidateEvidence.interactionTargets), 0.22],
+            [diceSimilarity(sourceEvidence.interactionOutcomes, candidateEvidence.interactionOutcomes), 0.12],
+            [diceSimilarity(repeatabilityGroups(sourceEvidence), repeatabilityGroups(candidateEvidence)), 0.02],
+            [diceSimilarity(restrictions(sourceEvidence), restrictions(candidateEvidence)), 0.04]
+        ];
+        return Math.max(0, Math.min(1, interactionFacets.reduce((sum, [score, weight]) => sum + score * weight, 0)));
+    }
+    if (sharedGroup === 'graveyard_recursion') {
+        const recursionFacets = [
+            [diceSimilarity(resources(sourceEvidence), resources(candidateEvidence)), 0.08],
+            [diceSimilarity(roleActions(sourceEvidence, sourceRole?.role, sharedGroup), roleActions(candidateEvidence, candidateRole?.role, sharedGroup)), 0.10],
+            [diceSimilarity(sourceEvidence.recursionSources, candidateEvidence.recursionSources), 0.16],
+            [diceSimilarity(sourceEvidence.recursionDestinations, candidateEvidence.recursionDestinations), 0.28],
+            [diceSimilarity(sourceEvidence.recursionObjects, candidateEvidence.recursionObjects), 0.18],
+            [diceSimilarity(sourceEvidence.recursionMethods, candidateEvidence.recursionMethods), 0.12],
+            [diceSimilarity(repeatabilityGroups(sourceEvidence), repeatabilityGroups(candidateEvidence)), 0.04],
+            [diceSimilarity(repeatabilityKinds(sourceEvidence), repeatabilityKinds(candidateEvidence)), 0.02],
+            [diceSimilarity(activationCostParts(sourceEvidence), activationCostParts(candidateEvidence)), 0.02]
+        ];
+        return Math.max(0, Math.min(1, recursionFacets.reduce((sum, [score, weight]) => sum + score * weight, 0)));
+    }
+    if (sharedGroup === 'selection') {
+        // Compare filtering methods and the zones/operations involved, not draw, mill,
+        // tutor, or recursion parser functions.
+        const selectionFacets = [
+            [diceSimilarity(roleActions(sourceEvidence, sourceRole?.role, sharedGroup), roleActions(candidateEvidence, candidateRole?.role, sharedGroup)), 0.13],
+            [diceSimilarity(sourceEvidence.selectionMethods, candidateEvidence.selectionMethods), 0.25],
+            [diceSimilarity(sourceEvidence.selectionScopes, candidateEvidence.selectionScopes), 0.20],
+            [diceSimilarity(sourceEvidence.selectionOperations, candidateEvidence.selectionOperations), 0.25],
+            [diceSimilarity(sourceEvidence.selectionDestinations, candidateEvidence.selectionDestinations), 0.12],
+            [numericSimilarity(sourceEvidence.selectionQuantities, candidateEvidence.selectionQuantities), 0.05]
+        ];
+        return Math.max(0, Math.min(1, selectionFacets.reduce((sum, [score, weight]) => sum + score * weight, 0)));
+    }
+    const facets = [
+        [diceSimilarity(resources(sourceEvidence), resources(candidateEvidence)), 0.30],
+        [diceSimilarity(
+            roleActions(sourceEvidence, sourceRole?.role, sharedGroup),
+            roleActions(candidateEvidence, candidateRole?.role, sharedGroup)
+        ), 0.18],
+        [repeatabilityCompatibility(repeatabilityGroups(sourceEvidence), repeatabilityGroups(candidateEvidence), 'groups'), 0.16],
+        [repeatabilityCompatibility(repeatabilityKinds(sourceEvidence), repeatabilityKinds(candidateEvidence), 'kinds'), 0.08],
+        [diceSimilarity(activationCostParts(sourceEvidence), activationCostParts(candidateEvidence)), 0.10],
+        [numericSimilarity(printedManaValues(sourceEvidence), printedManaValues(candidateEvidence)), 0.08],
+        [diceSimilarity(timingSignatures(sourceEvidence), timingSignatures(candidateEvidence)), 0.05],
+        [diceSimilarity(restrictions(sourceEvidence), restrictions(candidateEvidence)), 0.05]
+    ];
+    return Math.max(0, Math.min(1, facets.reduce((sum, [score, weight]) => sum + score * weight, 0)));
+}
+
 function calculateStrategicRoleScore(sourceProfile, candidateProfile, sourceFingerprint = null, candidateFingerprint = null) {
     if (!sourceProfile?.length || !candidateProfile?.length) return 0;
     let best = 0;
@@ -10062,17 +11377,41 @@ function calculateStrategicRoleScore(sourceProfile, candidateProfile, sourceFing
             if (!sameRole && !sameGroup) continue;
 
             const strength = Math.sqrt(Math.max(0, sourceRole.score) * Math.max(0, candidateRole.score));
+            const sourceGroup = sourceRole.group || STRATEGIC_ROLE_GROUPS[sourceRole.role] || sourceRole.role;
+            const candidateGroup = candidateRole.group || STRATEGIC_ROLE_GROUPS[candidateRole.role] || candidateRole.role;
+            const evidenceScoringEnabled = sourceGroup === candidateGroup &&
+                STRUCTURED_ROLE_SCORING_GROUPS.has(sourceGroup);
+            const evidenceSimilarity = evidenceScoringEnabled
+                ? calculateStrategicRoleEvidenceSimilarity(sourceRole, candidateRole)
+                : 0;
             let match = 0;
             if (sameRole) {
                 const anchorOverlap = new Set(sourceRole.anchors || []).size > 0
                     ? (candidateRole.anchors || []).filter(a => (sourceRole.anchors || []).includes(a)).length / Math.max(1, new Set(sourceRole.anchors || []).size)
                     : 0;
                 const fingerprintMatch = roleFingerprintSimilarity(sourceFingerprint, candidateFingerprint);
-                // Same role is only a hypothesis. Specific role fingerprints carry most of the
-                // evidence so generic rocks/card-draw permanents do not all cluster near 1.0.
-                match = 0.15 + (0.30 * strength) + (0.45 * fingerprintMatch) + (0.10 * anchorOverlap);
+                // Keep the specialized fingerprint as a strong signal, while allowing structured
+                // evidence to recognize the same role when cards use different mechanics or the
+                // card's highest-ranked role is not the role currently being compared.
+                let roleSpecificMatch = evidenceScoringEnabled
+                    ? (0.30 * fingerprintMatch) + (0.70 * evidenceSimilarity)
+                    : fingerprintMatch;
+                // Paying life is a defining part of some recurring card-advantage engines.
+                // Keep the method-evidence blend, but don't let broad role evidence erase an
+                // explicit life-payment match in the specialized role fingerprint.
+                if (evidenceScoringEnabled && sourceRole.role === 'card_advantage_engine' &&
+                    sourceFingerprint?.role === 'card_advantage_engine' &&
+                    candidateFingerprint?.role === 'card_advantage_engine' &&
+                    typeof sourceFingerprint.lifePaid === 'boolean' &&
+                    typeof candidateFingerprint.lifePaid === 'boolean' &&
+                    sourceFingerprint.lifePaid !== candidateFingerprint.lifePaid) {
+                    roleSpecificMatch *= 0.82;
+                }
+                match = 0.15 + (0.30 * strength) + (0.45 * roleSpecificMatch) + (0.10 * anchorOverlap);
             } else {
-                match = 0.20 + 0.22 * strength;
+                // A shared high-level role group is weaker than an exact role match. Require
+                // resource/action/repeatability/cost evidence before granting the cross-role lift.
+                match = 0.20 + (0.22 * strength) + (0.58 * evidenceSimilarity);
             }
             best = Math.max(best, Math.min(1, match));
         }
@@ -10092,6 +11431,7 @@ function extractNumericWords(text) {
 function buildStrategicRoleFingerprintUncached(card, parsedEffects = [], profile = []) {
     const text = strategicRoleCardText(card);
     const lower = text.toLowerCase();
+    const outcomeLower = getOracleResolutionTextForRoles(text).toLowerCase();
     const topRole = profile?.[0]?.role || null;
     annotateEffectRepeatability(card, parsedEffects, text);
     const recurring = (parsedEffects || []).some(e => getEffectRepeatabilityProfile(e)?.group === 'repeatable_engine');
@@ -10106,14 +11446,15 @@ function buildStrategicRoleFingerprintUncached(card, parsedEffects = [], profile
     const primaryManaProfile = primaryManaEffect?.manaOutput || null;
     const activationManaCost = primaryManaEffect?.activationCost || null;
     const drawAmount = Math.max(
-        ...[...lower.matchAll(/\bdraw\s+(\d+)\s+cards?\b/g)].map(m => Number(m[1])).filter(Number.isFinite),
-        /\bdraw\s+(?:a|one)\s+card\b/.test(lower) ? 1 : 0,
+        ...[...outcomeLower.matchAll(/\bdraw\s+(\d+)\s+cards?\b/g)].map(m => Number(m[1])).filter(Number.isFinite),
+        /\bdraw\s+(?:a|one)\s+card\b/.test(outcomeLower) ? 1 : 0,
         0
     );
     const lifePaid = /\b(?:pay|pays|lose|loses)\s+(?:(?:\d+|a|one)\s+)?life\b|\b(?:pay|pays)\s+life\b|\blose(?:s)?\s+life\s+(?:equal to|based on)\b|\breveal the top card\b|\bskip your draw step\b/.test(lower);
     const lifeLoss = [...lower.matchAll(/\b(?:lose|loses)\s+(\d+)\s+life\b/g)].map(m => Number(m[1])).filter(Number.isFinite);
     const tribeMatch = lower.match(/\b(?:other\s+)?([a-z]+)\s+(?:creatures?|merfolk|elves?|goblins?|zombies?|soldiers?|humans?|spirits?|knights?|wizards?|cats?|dogs?|dragons?|angels?|vampires?|clerics?|warriors?)\s+get\b/i);
     const sourceRole = profile?.find(r => r.role === topRole) || profile?.[0] || null;
+    const costReductionFingerprint = getStrategicCostReductionDescriptor(parsedEffects);
     return {
         role: topRole,
         group: sourceRole?.group || null,
@@ -10127,11 +11468,19 @@ function buildStrategicRoleFingerprintUncached(card, parsedEffects = [], profile
         manaOutputColors: primaryManaEffect?.manaOutputColors || primaryManaProfile?.colors || [],
         activationManaMin: activationManaCost?.manaMin ?? 0,
         activationManaMax: activationManaCost?.manaMax ?? 0,
+        manaEntryTapped: /\benters(?: the battlefield)? tapped\b/i.test(lower),
+        manaSuspendDelayTurns: Math.max(0, ...[...lower.matchAll(/\bsuspend\s+(\d+)\s*[—-]/gi)].map(match => Number(match[1])).filter(Number.isFinite)),
+        manaUntapRestricted: /\b(?:doesn't|does not) untap during (?:your|its|each) untap step\b/i.test(lower),
         drawAmount,
         damageAmount: Math.max(...damageAmounts, 0),
         lifePaid,
         lifeLoss: Math.max(...lifeLoss, 0),
         tribe: tribeMatch ? tribeMatch[1] : null,
+        costReductionScopeCount: costReductionFingerprint.scopes.length,
+        costReductionAmount: costReductionFingerprint.amounts.length ? Math.max(...costReductionFingerprint.amounts) : null,
+        costReductionPayment: costReductionFingerprint.payments.join('|') || null,
+        costReductionController: costReductionFingerprint.controllers.join('|') || null,
+        costReductionMode: costReductionFingerprint.modes.join('|') || null,
         activated: (parsedEffects || []).some(e => getEffectRepeatabilityProfile(e)?.kind === 'repeatable_activation') || /\bpay\b|\{t\}|\bsacrifice\b.*:\s*/i.test(text),
         strength: sourceRole?.score || 0
     };
@@ -10172,11 +11521,11 @@ function buildStrategicRoleFingerprint(card, parsedEffects = [], profile = []) {
 
 const STRATEGIC_INTENT_ROLES = new Set([
     'fast_mana', 'card_advantage_engine', 'token_multiplier', 'tribal_anthem',
-    'catch_up_ramp', 'land_ramp', 'token_engine',
+    'catch_up_ramp', 'land_ramp', 'token_engine', 'spell_cost_reduction',
     // A highlighted clause narrows *which part* is being compared; it should not erase a strong
     // archetype signal such as low-cost counter-magic, burn, reanimation, sweepers or modal utility.
     'counterspell', 'burn', 'graveyard_recursion', 'board_wipe', 'combat_finisher',
-    'anthem', 'bounce', 'tutor', 'life_gain_engine', 'life_loss_engine'
+    'anthem', 'bounce', 'tutor', 'card_selection', 'life_gain_engine', 'life_loss_engine'
 ]);
 
 function inferRankingIntent(sourceCard, parsedSourceEffects = [], targetText = '', sourceRoleProfile = [], highlights = []) {
@@ -10234,14 +11583,17 @@ function roleFingerprintSimilarity(sourceFingerprint, candidateFingerprint) {
         }
     };
     if (sourceFingerprint.role === 'fast_mana') {
-        add(sourceFingerprint.manaPerActivation, candidateFingerprint.manaPerActivation, 0.38);
-        add(sourceFingerprint.manaOutputPerActivation, candidateFingerprint.manaOutputPerActivation, 0.12);
-        add(sourceFingerprint.manaOutputMode, candidateFingerprint.manaOutputMode, 0.16);
-        add(sourceFingerprint.activationManaMin, candidateFingerprint.activationManaMin, 0.08);
-        add(sourceFingerprint.activationManaMax, candidateFingerprint.activationManaMax, 0.06);
-        add(sourceFingerprint.cmc, candidateFingerprint.cmc, 0.10);
-        add(sourceFingerprint.recurring, candidateFingerprint.recurring, 0.07);
+        add(sourceFingerprint.manaPerActivation, candidateFingerprint.manaPerActivation, 0.24);
+        add(sourceFingerprint.manaOutputPerActivation, candidateFingerprint.manaOutputPerActivation, 0.10);
+        add(sourceFingerprint.manaOutputMode, candidateFingerprint.manaOutputMode, 0.08);
+        add(sourceFingerprint.activationManaMin, candidateFingerprint.activationManaMin, 0.03);
+        add(sourceFingerprint.activationManaMax, candidateFingerprint.activationManaMax, 0.03);
+        add(sourceFingerprint.cmc, candidateFingerprint.cmc, 0.25);
+        add(sourceFingerprint.recurring, candidateFingerprint.recurring, 0.04);
         add(sourceFingerprint.activated, candidateFingerprint.activated, 0.03);
+        add(sourceFingerprint.manaEntryTapped, candidateFingerprint.manaEntryTapped, 0.08);
+        add(sourceFingerprint.manaSuspendDelayTurns, candidateFingerprint.manaSuspendDelayTurns, 0.09);
+        add(sourceFingerprint.manaUntapRestricted, candidateFingerprint.manaUntapRestricted, 0.03);
     } else if (sourceFingerprint.role === 'card_advantage_engine') {
         add(sourceFingerprint.recurring, candidateFingerprint.recurring, 0.25);
         // Whether the engine spends life is a central part of this role, not a minor
@@ -10261,6 +11613,13 @@ function roleFingerprintSimilarity(sourceFingerprint, candidateFingerprint) {
         add(sourceFingerprint.damageAmount || 0, candidateFingerprint.damageAmount || 0, 0.60);
         add(sourceFingerprint.cmc, candidateFingerprint.cmc, 0.20);
         add(sourceFingerprint.recurring, candidateFingerprint.recurring, 0.10);
+    } else if (sourceFingerprint.role === 'spell_cost_reduction') {
+        add(sourceFingerprint.costReductionScopeCount, candidateFingerprint.costReductionScopeCount, 0.28);
+        add(sourceFingerprint.costReductionAmount, candidateFingerprint.costReductionAmount, 0.26);
+        add(sourceFingerprint.costReductionPayment, candidateFingerprint.costReductionPayment, 0.18);
+        add(sourceFingerprint.costReductionController, candidateFingerprint.costReductionController, 0.12);
+        add(sourceFingerprint.costReductionMode, candidateFingerprint.costReductionMode, 0.08);
+        add(sourceFingerprint.cmc, candidateFingerprint.cmc, 0.08);
     } else {
         add(sourceFingerprint.recurring, candidateFingerprint.recurring, 0.25);
         add(sourceFingerprint.permanent, candidateFingerprint.permanent, 0.15);
@@ -10714,6 +12073,20 @@ function highlightQuantitySimilarity(a, b, mode) {
     a = a || {}; b = b || {};
     if (mode === 'variable') {
         if (a.relation && b.relation && a.relation !== b.relation) return 0.45;
+
+        // Flexible means "allow a different amount", not "ignore the amount entirely".
+        // When both effects expose fixed numeric values, prefer closer quantities while keeping
+        // a generous floor so a different amount remains a valid mechanical alternative.
+        // Variable/bounded quantities and unknown values retain the neutral legacy behavior.
+        const hasFixedA = a.kind === 'fixed' && a.value !== null && a.value !== undefined &&
+            a.value !== '' && Number.isFinite(Number(a.value));
+        const hasFixedB = b.kind === 'fixed' && b.value !== null && b.value !== undefined &&
+            b.value !== '' && Number.isFinite(Number(b.value));
+        if (hasFixedA && hasFixedB) {
+            const av = Number(a.value), bv = Number(b.value);
+            const closeness = Math.max(0, 1 - Math.abs(av - bv) / Math.max(Math.abs(av), Math.abs(bv), 1));
+            return 0.55 + closeness * 0.45;
+        }
         if (a.kind && b.kind) return 1;
         return (a.kind || b.kind) ? 0.65 : 1;
     }
@@ -11361,11 +12734,87 @@ function buildHighlightIntentProfiles(highlights, sourceCard = currentSourceCard
                 effect.searchIntentContextOverride = Boolean(group.triggerIntentOverride);
                 const matchingHighlight = group.find(h => deriveHighlightAspectKind(h, sourceText) && (h.aspects || hasActiveHighlightAspects(h.aspects)));
                 if (matchingHighlight) effect.userAspects = normalizeHighlightAspects(matchingHighlight.aspects);
-                else { const atomicMana = group.find(h => /^(?:\s*\{[wubrgc]\}\s*)+$/i.test(String(h.text || '').trim())); if (atomicMana) { const derived = deriveHighlightAspectKind(atomicMana, sourceText); if (derived?.kind === 'mana') effect.userAspects = { mana: { amount: { rule: 'exact', value: derived.amount }, color: { rule: 'same', colors: derived.colors }, activation: { rule: 'auto' } } }; } }
+                else { const atomicMana = group.find(h => /^(?:\s*\{[wubrgc]\}\s*)+$/i.test(String(h.text || '').trim())); if (atomicMana) { const derived = deriveHighlightAspectKind(atomicMana, sourceText); if (derived?.kind === 'mana') effect.userAspects = { mana: { amount: { rule: atomicMana.mode === 'variable' ? 'any' : 'exact', value: derived.amount }, color: { rule: 'same', colors: derived.colors }, activation: { rule: 'auto' } } }; } }
             }
         });
         let canonicalFunctions = getCanonicalFunctions(parsedEffects);
         let recognizedEffects = parsedEffects.filter(e => e.action && e.action !== 'generic');
+
+        // A selected span is the user's relevance instruction. The parser still needs the full
+        // clause above for trigger/condition context, but scoring every other outcome in that clause
+        // makes an unrelated rider compete with the actual selection. Parse source-backed selected
+        // spans independently, align them to their full-clause effects, and use only those aligned
+        // effects as the ranking target. If the selection is only a trigger, number, or partial
+        // fragment that cannot be parsed on its own, retain the complete clause as a safe fallback.
+        const sourceSelections = group.filter(highlight => getHighlightSourceAnchor(highlight, sourceText));
+        const selectedSourceTexts = sourceSelections.map(highlight => String(highlight.text || '').trim()).filter(Boolean);
+        const focusedSourceEffects = [];
+        for (const highlight of sourceSelections) {
+            const selectedEffects = parseMTGEffect(highlight.text)
+                .filter(effect => effect?.action && effect.action !== 'generic');
+            const normalizeSelectionPhrase = value => String(value || '').toLocaleLowerCase()
+                .replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
+            const selectedPhrase = normalizeSelectionPhrase(highlight.text);
+            const rawSourceMatch = selectedPhrase
+                ? recognizedEffects.find(effect => {
+                    const raw = normalizeSelectionPhrase(effect?.raw || effect?.text || '');
+                    return raw && (raw === selectedPhrase || raw.includes(selectedPhrase) || selectedPhrase.includes(raw));
+                })
+                : null;
+            for (const selectedEffect of selectedEffects) {
+                let bestMatch = null;
+                let bestScore = 0;
+                for (const sourceEffect of recognizedEffects) {
+                    const score = scoreHighlightEffectMatch(selectedEffect, sourceEffect, 'variable');
+                    if (score > bestScore) { bestScore = score; bestMatch = sourceEffect; }
+                }
+                // A short selection may be grammatically incomplete on its own ("lose 1 life"
+                // inherits its subject from the preceding draw clause). Prefer the exact source
+                // atom when its parser text contains the selected source span; this is stronger
+                // evidence than a low-confidence isolated parse and avoids dropping a real effect.
+                if (rawSourceMatch && (!bestMatch || bestScore < EXACT_HIGHLIGHT_EFFECT_MATCH_THRESHOLD)) {
+                    bestMatch = rawSourceMatch;
+                    bestScore = 1;
+                }
+                if (bestMatch && bestScore >= EXACT_HIGHLIGHT_EFFECT_MATCH_THRESHOLD) {
+                    if (!focusedSourceEffects.includes(bestMatch)) focusedSourceEffects.push(bestMatch);
+                } else {
+                    // A source-backed selection is authoritative even when the parser's isolated
+                    // fragment cannot be aligned confidently to the richer full-clause atom (for
+                    // example, "lose 1 life" inherits its subject from "you draw a card and lose
+                    // 1 life"). Keep the selected atom, while borrowing grammatical context from
+                    // the best clause-level candidate so trigger/condition/cadence are not lost.
+                    const contextualSelection = {
+                        ...(bestMatch || {}),
+                        ...selectedEffect,
+                        raw: selectedEffect.raw || highlight.text,
+                        contextClause: String(group.parseText || group.sourceClauseText || group.contextText || ''),
+                        triggerProfile: bestMatch?.triggerProfile || selectedEffect.triggerProfile || null,
+                        conditionProfile: bestMatch?.conditionProfile || selectedEffect.conditionProfile || null,
+                        repeatabilityProfile: bestMatch?.repeatabilityProfile || selectedEffect.repeatabilityProfile || null,
+                        searchIntentContextOverride: Boolean(group.triggerIntentOverride)
+                    };
+                    if (!focusedSourceEffects.some(effect =>
+                        effect?.canonical?.function === contextualSelection.canonical?.function &&
+                        effect?.raw === contextualSelection.raw
+                    )) focusedSourceEffects.push(contextualSelection);
+                }
+            }
+            // If the selected phrase was too fragmentary to parse independently, still recover
+            // the exact source atom by raw-span containment. This covers inherited subjects and
+            // other Oracle conjunction reductions without broadening to unrelated clause outcomes.
+            if (!selectedEffects.length && rawSourceMatch && !focusedSourceEffects.includes(rawSourceMatch)) {
+                focusedSourceEffects.push(rawSourceMatch);
+            }
+        }
+        const hasFocusedSourceSelection = focusedSourceEffects.length > 0;
+        if (hasFocusedSourceSelection) {
+            recognizedEffects = recognizedEffects.filter(effect => focusedSourceEffects.includes(effect));
+            canonicalFunctions = getCanonicalFunctions(recognizedEffects);
+        }
+        const focusedIntentText = hasFocusedSourceSelection
+            ? [...selectedSourceTexts, ...(group.connectedIntentTexts || [])].filter(Boolean).join('. ')
+            : String(group.parseText || group.searchIntentText || group.contextText || group.map(h => h.text).filter(Boolean).join('. ')).trim();
 
         // Fallback: mask Variable selections only if the unmasked excerpt failed to parse. This is
         // useful for numeric/custom tokens that would otherwise interrupt a parser pattern while
@@ -11435,7 +12884,7 @@ function buildHighlightIntentProfiles(highlights, sourceCard = currentSourceCard
             // the authoritative composed rule; this text is also the lexical fallback when a new
             // phrase is not yet covered by the canonical MTG action parser.
             explicitUserIntent: Boolean(group.length && !group.some(h => h.origin === 'benchmark')),
-            explicitIntentText: String(group.parseText || group.searchIntentText || group.contextText || group.map(h => h.text).filter(Boolean).join('. ')).trim(),
+            explicitIntentText: focusedIntentText,
             intentOverrideTexts: group.intentOverrideTexts || [],
             connectedIntentTexts: (group.connectedIntentTexts || []).filter(value => !(group.intentOverrideTexts || [group.triggerIntentOverrideText]).includes(String(value).trim())),
             selections: group.selections,
@@ -11448,7 +12897,9 @@ function buildHighlightIntentProfiles(highlights, sourceCard = currentSourceCard
             parsedEffects,
             recognizedEffects,
             canonicalFunctions,
-            parserConfidence: calculateCardFieldConfidence(parsedEffects).overall || 0,
+            focusedSourceSelection: hasFocusedSourceSelection,
+            focusedIntentText,
+            parserConfidence: calculateCardFieldConfidence(recognizedEffects.length ? recognizedEffects : parsedEffects).overall || 0,
             canonicalText: canonicalFunctionToText(canonicalFunctions)
         };
     });
@@ -11530,6 +12981,40 @@ function matchesRequiredMechanicGroups(card, highlights = []) {
     }
     return true;
 }
+function getFlexibleHighlightQuantityValues(profile = {}) {
+    const numberWords = {
+        one: 1, two: 2, three: 3, four: 4, five: 5,
+        six: 6, seven: 7, eight: 8, nine: 9, ten: 10
+    };
+    const values = new Set();
+    for (const selectedText of (Array.isArray(profile?.variableTexts) ? profile.variableTexts : [])) {
+        const text = String(selectedText || '').toLowerCase();
+        // These describe a range or open-ended amount, not one selected fixed quantity.
+        if (/\b(?:x|one or more|any number of|up to|at least)\b/i.test(text)) continue;
+        const tokens = text.match(/\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b/gi) || [];
+        for (const token of tokens) {
+            const normalized = token.toLowerCase();
+            const value = Object.prototype.hasOwnProperty.call(numberWords, normalized)
+                ? numberWords[normalized] : Number(normalized);
+            if (Number.isFinite(value)) values.add(value);
+        }
+    }
+    return values;
+}
+
+function getFlexibleHighlightManaOutputValues(profile = {}) {
+    const values = new Set();
+    for (const selectedText of (Array.isArray(profile?.variableTexts) ? profile.variableTexts : [])) {
+        const text = String(selectedText || '').toLowerCase();
+        if (/\b(?:x|one or more|any number of|up to|at least)\b/i.test(text)) continue;
+        // Count only colored/colorless output symbols. Tap symbols and numeric activation costs
+        // are intentionally ignored because they aren't mana produced by the ability.
+        const symbols = text.match(/\{[wubrgc]\}/gi) || [];
+        if (symbols.length) values.add(symbols.length);
+    }
+    return values;
+}
+
 function calculateHighlightIntentMatch(profiles, candidateEffects, candidateCard = null) {
     if (!profiles?.length) return 0;
     const safeEffects = Array.isArray(candidateEffects) ? candidateEffects : [];
@@ -11555,6 +13040,64 @@ function calculateHighlightIntentMatch(profiles, candidateEffects, candidateCard
                 lexicalSupport = profile.exactTexts.filter(t => oracle.includes(String(t).toLocaleLowerCase())).length / profile.exactTexts.length;
             }
             structuralScore = clamp01(assignment.score * structuralWeight + coverage * coverageWeight + lexicalSupport * lexicalWeight);
+
+            // The assignment score is normalized against each candidate card's own best
+            // source/effect match. That is useful for coverage, but it can cancel absolute
+            // quantity differences when a card has only one matching effect. Restore a small
+            // cross-card quantity signal only when the user explicitly selected a fixed number
+            // in a Flexible span (for example, "3 damage"). Open-ended/bounded quantities and
+            // unselected numbers retain the existing ranking behavior.
+            const selectedFlexibleQuantities = getFlexibleHighlightQuantityValues(profile);
+            if (selectedFlexibleQuantities.size && assignment.matches.length) {
+                const quantityFits = [];
+                for (const [sourceIndex, candidateIndex] of assignment.matches) {
+                    const sourceEffect = sourceEffects[sourceIndex];
+                    const candidateEffect = safeEffects[candidateIndex];
+                    const sourceQuantity = sourceEffect?.quantityProfile || sourceEffect?.canonical?.params?.quantityProfile || {};
+                    const candidateQuantity = candidateEffect?.quantityProfile || candidateEffect?.canonical?.params?.quantityProfile || {};
+                    const sourceValue = Number(sourceQuantity.value);
+                    const candidateValue = Number(candidateQuantity.value);
+                    if (sourceQuantity.kind !== 'fixed' || !Number.isFinite(sourceValue) ||
+                        !selectedFlexibleQuantities.has(sourceValue) ||
+                        candidateQuantity.kind !== 'fixed' || !Number.isFinite(candidateValue)) continue;
+                    quantityFits.push(highlightQuantitySimilarity(sourceQuantity, candidateQuantity, 'variable'));
+                }
+                if (quantityFits.length) {
+                    const quantityFit = quantityFits.reduce((sum, value) => sum + value, 0) / quantityFits.length;
+                    structuralScore = clamp01(structuralScore * 0.90 + quantityFit * 0.10);
+                }
+            }
+
+            // Mana-symbol highlights need their own cross-card quantity target: canonical mana
+            // quantity is land-drop-adjusted, while a selected "{C}{C}" phrase describes printed
+            // output. Compare the selected symbol count against each paired candidate ability's
+            // actual mana output so candidate-local assignment normalization cannot erase it.
+            const selectedFlexibleManaValues = getFlexibleHighlightManaOutputValues(profile);
+            if (selectedFlexibleManaValues.size && assignment.matches.length) {
+                const manaOutputFits = [];
+                for (const [sourceIndex, candidateIndex] of assignment.matches) {
+                    const sourceEffect = sourceEffects[sourceIndex];
+                    const candidateEffect = safeEffects[candidateIndex];
+                    const sourceFunction = sourceEffect?.canonical?.function || '';
+                    if (sourceFunction !== 'mana_ability' && sourceEffect?.action !== 'add_mana') continue;
+                    const candidateFunction = candidateEffect?.canonical?.function || '';
+                    if (candidateFunction !== 'mana_ability' && candidateEffect?.action !== 'add_mana') continue;
+                    const candidateAmount = getAspectCandidateAmount(candidateEffect);
+                    if (!Number.isFinite(candidateAmount)) continue;
+                    const fits = [...selectedFlexibleManaValues].map(target => {
+                        return highlightQuantitySimilarity(
+                            { kind: 'fixed', value: target },
+                            { kind: 'fixed', value: candidateAmount },
+                            'variable'
+                        );
+                    });
+                    if (fits.length) manaOutputFits.push(Math.max(...fits));
+                }
+                if (manaOutputFits.length) {
+                    const manaOutputFit = manaOutputFits.reduce((sum, value) => sum + value, 0) / manaOutputFits.length;
+                    structuralScore = clamp01(structuralScore * 0.90 + manaOutputFit * 0.10);
+                }
+            }
 
         }
 
@@ -11607,10 +13150,10 @@ function getHighlightRankingWeight(profiles = [], { hasHighlight = false, hasEff
         profile?.userAuthoredOverride || profile?.editedFromSource ||
         (profile?.connectedIntentTexts || []).length > 0
     );
-    // The selected/edited text is an explicit user instruction, not a weak side channel. It gets
-    // 30% of the normalized rank for ordinary selections and 42% when the user edits/composes a
-    // search intent. The remaining score still preserves mechanical, semantic, and role evidence.
-    return strongIntent ? 0.42 : 0.30;
+    // Highlighted effects are the user's explicit relevance target, so their match must outrank
+    // unrelated whole-card mechanics. Keep the ensemble as a tie-breaker, not a competing objective.
+    // Custom/edited intent receives an additional share because it is an even more explicit query.
+    return strongIntent ? 0.72 : 0.65;
 }
 
 function blendHighlightIntentScore(baseScore, highlightScore, profiles = [], options = {}) {
@@ -11630,7 +13173,7 @@ function calculateHighlightIntentRetrievalText(profiles) {
     if (!profiles || profiles.length === 0) return '';
     const canonical = profiles.flatMap(p => p.canonicalFunctions || []);
     const canonicalText = canonicalFunctionToText(canonical);
-    const groupedText = profiles.map(p => p.searchIntentText || p.contextText || p.text).filter(Boolean);
+    const groupedText = profiles.map(p => p.focusedIntentText || p.searchIntentText || p.contextText || p.text).filter(Boolean);
     const connected = profiles.flatMap(p => p.connectedIntentTexts || []).filter(Boolean);
     return [...new Set([canonicalText, ...groupedText, ...connected].filter(Boolean))].join('. ');
 }
@@ -11687,7 +13230,7 @@ function calculateCandidateMechanicalExcess(parsedSource, parsedCandidate, pairW
  * those distinctions separate from the legacy mechanicalScore so the existing score presentation
  * remains stable while the final ordering gets better evidence.
  */
-function calculateEffectCoverageProfile(parsedSource, parsedCandidate, pairWorkspace = null) {
+function calculateEffectCoverageProfile(parsedSource, parsedCandidate, pairWorkspace = null, comparisonOptions = {}) {
     const source = (parsedSource || []).filter(e => e?.canonical);
     const candidate = (parsedCandidate || []).filter(e => e?.canonical);
     if (!source.length || !candidate.length) {
@@ -11843,7 +13386,12 @@ function calculateEffectCoverageProfile(parsedSource, parsedCandidate, pairWorks
     let candidateMatchedWeight = 0;
     for (const [, j, pair] of assignment.matches) candidateMatchedWeight += candidateWeights[j] * pair;
     const candidateCoverage = Math.max(0, Math.min(1, candidateMatchedWeight / candidateWeight));
-    const balancedCoverage = Math.sqrt(sourceCoverage * candidateCoverage);
+    // With a real effect highlight, candidate-only abilities outside the selected source intent
+    // must not lower coverage. Keep the actual candidateCoverage for diagnostics, while the
+    // balanced scoring channel becomes source-anchored and still penalizes unmatched source effects.
+    const balancedCoverage = comparisonOptions?.sourceFocused === true
+        ? sourceCoverage
+        : Math.sqrt(sourceCoverage * candidateCoverage);
 
     let primaryMatch = 0;
     const sourcePrimaryIndex = source.findIndex(e => e.isPrimary);
@@ -12144,15 +13692,16 @@ function collectRegexGroupTokens(text, regex) {
 
 function buildUniversalMechanicProfile(card = null, text = '', parsedEffects = null) {
     const oracle = String(text || card?.oracle_text || (card?.card_faces ? card.card_faces.map(f => f.oracle_text || '').join(' ') : '') || '');
+    const outcomeOracle = getOracleResolutionTextForRoles(oracle);
     const keywords = extractMechanicKeywords(card, oracle);
     const keywordParameters = extractMechanicKeywordParameters(keywords, oracle);
 
     const actions = new Set();
     UNIVERSAL_RULE_ACTION_REGEX.lastIndex = 0;
     let actionMatch;
-    while ((actionMatch = UNIVERSAL_RULE_ACTION_REGEX.exec(oracle))) {
+    while ((actionMatch = UNIVERSAL_RULE_ACTION_REGEX.exec(outcomeOracle))) {
         const action = normalizeMechanicToken(actionMatch[0]);
-        const isDrawStepLabel = action === 'draw' && /^\s+step\b/i.test(oracle.slice(actionMatch.index + actionMatch[0].length));
+        const isDrawStepLabel = action === 'draw' && /^\s+step\b/i.test(outcomeOracle.slice(actionMatch.index + actionMatch[0].length));
         if (action && !isDrawStepLabel) actions.add(action);
         if (UNIVERSAL_RULE_ACTION_REGEX.lastIndex === actionMatch.index) UNIVERSAL_RULE_ACTION_REGEX.lastIndex++;
     }
@@ -12167,16 +13716,21 @@ function buildUniversalMechanicProfile(card = null, text = '', parsedEffects = n
         if (effect.canonical?.outcome) canonicalOutcomes.add(normalizeMechanicToken(effect.canonical.outcome));
     }
 
-    const zones = collectRegexTokens(oracle, UNIVERSAL_ZONE_REGEX);
+    const zones = collectRegexTokens(outcomeOracle, UNIVERSAL_ZONE_REGEX);
     const context = {};
-    for (const [name, regex] of Object.entries(UNIVERSAL_CONTEXT_PATTERNS)) context[name] = collectRegexTokens(oracle, regex);
-    const resources = collectRegexTokens(oracle, UNIVERSAL_RESOURCE_REGEX);
-    const stats = collectRegexTokens(oracle, UNIVERSAL_STAT_REGEX);
-    const counters = collectRegexTokens(oracle, UNIVERSAL_COUNTER_REGEX);
-    const tokens = collectRegexGroupTokens(oracle, UNIVERSAL_TOKEN_REGEX);
-    const manaSymbols = collectRegexTokens(oracle, UNIVERSAL_MANA_SYMBOL_REGEX);
-    const polarity = polarityProfile(oracle);
-    const semanticMechanicBridge = buildSemanticMechanicBridgeProfile(card, oracle);
+    for (const [name, regex] of Object.entries(UNIVERSAL_CONTEXT_PATTERNS)) {
+        // Trigger vocabulary remains its own evidence channel; all other context describes the
+        // action that resolves, so a draw-event condition cannot masquerade as card acquisition.
+        const contextText = name === 'trigger' ? oracle : outcomeOracle;
+        context[name] = collectRegexTokens(contextText, regex);
+    }
+    const resources = collectRegexTokens(outcomeOracle, UNIVERSAL_RESOURCE_REGEX);
+    const stats = collectRegexTokens(outcomeOracle, UNIVERSAL_STAT_REGEX);
+    const counters = collectRegexTokens(outcomeOracle, UNIVERSAL_COUNTER_REGEX);
+    const tokens = collectRegexGroupTokens(outcomeOracle, UNIVERSAL_TOKEN_REGEX);
+    const manaSymbols = collectRegexTokens(outcomeOracle, UNIVERSAL_MANA_SYMBOL_REGEX);
+    const polarity = polarityProfile(outcomeOracle);
+    const semanticMechanicBridge = buildSemanticMechanicBridgeProfile(card, outcomeOracle);
 
     const atoms = new Set();
     keywords.forEach(v => atoms.add(`keyword:${v}`));
@@ -14746,8 +16300,28 @@ function buildMechanicalFeatureVector(cardOrGraphA, graphB = null) {
 // full graph/semantic treatment rather than being punished for containing different sub-effects.
 function getMechanicalContrastText(parsedEffects = []) {
     return (Array.isArray(parsedEffects) ? parsedEffects : [])
-        .map(effect => String(effect?.raw || effect?.text || effect?.oracle_text || '').trim())
-        .filter(Boolean).join(' ');
+        // Activation/additional costs are not the card's primary outcome. In particular,
+        // Victimize sacrifices a creature as the price for reanimation; counting "sacrifice"
+        // as a primary action creates a false reanimate-vs-sacrifice contrast.
+        .filter(effect => !effect?.isCostEffect && !effect?.canonical?.params?.isCostEffect)
+        .map(effect => {
+            let raw = String(effect?.raw || effect?.text || effect?.oracle_text || '').trim();
+            if (!raw) return '';
+            const canonicalFunction = String(effect?.canonical?.function || effect?.function || '');
+            const from = String(effect?.from || effect?.canonical?.params?.from || '');
+            const to = String(effect?.to || effect?.canonical?.params?.to || '');
+
+            // The resolving clause may say only "return the chosen cards". Use the structured
+            // source/destination parsed from the preceding selection clause to restore its full
+            // mechanical signature for explicit-contrast detection.
+            if (canonicalFunction === 'reanimate' || (from === 'graveyard' && to === 'battlefield')) {
+                if (!/\bfrom\s+(?:your\s+)?graveyard\b/i.test(raw)) raw += ' from your graveyard';
+                if (!/\b(?:to|onto)\s+(?:the\s+)?battlefield\b/i.test(raw)) raw += ' to the battlefield';
+            }
+            return raw;
+        })
+        .filter(Boolean)
+        .join(' ');
 }
 
 function getSinglePrimaryEffectSignature(text) {
@@ -14852,6 +16426,45 @@ function classifyTokenProductionIntent(text) {
     return 'none';
 }
 
+function getManaActivationCostMethods(parsedEffects = []) {
+    return (Array.isArray(parsedEffects) ? parsedEffects : [])
+        .filter(effect => effect && !effect.isCostEffect &&
+            (effect.canonical?.function === 'mana_ability' || effect.function === 'mana_ability' || effect.action === 'add_mana'))
+        .map(effect => {
+            const parts = new Set((effect.activationCost?.parts || []).map(normalizeMechanicToken));
+            return {
+                tap: parts.has('tap'),
+                sacrifice: parts.has('sacrifice'),
+                parts: [...parts]
+            };
+        })
+        .filter(profile => profile.parts.length > 0);
+}
+
+function inferTapVersusSacrificeManaCostContrast(parsedA = [], parsedB = []) {
+    const methodsA = getManaActivationCostMethods(parsedA);
+    const methodsB = getManaActivationCostMethods(parsedB);
+    if (!methodsA.length || !methodsB.length) return null;
+
+    let incompatiblePair = false;
+    for (const left of methodsA) {
+        for (const right of methodsB) {
+            // Cards with multiple mana abilities can still be equivalent when at least one
+            // activation pair uses the same sacrifice-vs-reusable method.
+            if (left.sacrifice === right.sacrifice) return null;
+            if (left.tap || right.tap) incompatiblePair = true;
+        }
+    }
+    return incompatiblePair ? {
+        kind: 'tap-vs-sacrifice-mana-activation',
+        signatures: [
+            methodsA.map(method => method.parts.join('+')).join('|'),
+            methodsB.map(method => method.parts.join('+')).join('|')
+        ],
+        reason: 'one mana ability taps a reusable permanent while the other requires a sacrifice cost'
+    } : null;
+}
+
 function inferExplicitMechanicalContrast(parsedA = [], parsedB = []) {
     const textA = getMechanicalContrastText(parsedA);
     const textB = getMechanicalContrastText(parsedB);
@@ -14877,6 +16490,8 @@ function inferExplicitMechanicalContrast(parsedA = [], parsedB = []) {
             reason: 'exile-and-return sequence differs from permanent exile'
         };
     }
+    const manaActivationContrast = inferTapVersusSacrificeManaCostContrast(parsedA, parsedB);
+    if (manaActivationContrast) return manaActivationContrast;
     const tokenA = classifyTokenProductionIntent(textA);
     const tokenB = classifyTokenProductionIntent(textB);
     if ((tokenA === 'token_multiplier' && tokenB === 'token_creation') ||
@@ -14910,6 +16525,13 @@ function inferExplicitMechanicalContrast(parsedA = [], parsedB = []) {
                 kind: 'reanimation-vs-graveyard-recursion',
                 signatures: [a, b],
                 reason: 'graveyard card returns to different destination zones'
+            };
+        }
+        if ((a === 'destroy' && b === 'exile') || (a === 'exile' && b === 'destroy')) {
+            return {
+                kind: 'destroy-vs-exile-removal',
+                signatures: [a, b],
+                reason: 'destroying a permanent and exiling it are different removal actions'
             };
         }
         if (OPPOSITE_MECHANICS.has(key)) return { kind: 'opposite', signatures: [a, b], reason: 'opposite primary actions' };
@@ -15112,7 +16734,112 @@ function calculatePrimaryEffectRankingUplift({
     return Math.max(0, Math.min(0.10, (directQuality - 0.65) * 0.34 * confidenceFactor * contradictionFactor));
 }
 
-function calculateMechanicalSimilarityDetailed(parsedA, parsedB, profileA = null, profileB = null, pairWorkspace = null) {
+function buildSourceFocusedMechanicalGraphDetail(graphDetail, graphA, graphB) {
+    if (!graphDetail?.featureVector) return graphDetail;
+    const sourceCoverage = Math.max(0, Math.min(1, Number(graphDetail.sourceCoverage) || 0));
+    if (sourceCoverage <= 0) return graphDetail;
+
+    const sourceNodes = Array.isArray(graphA?.nodes) ? graphA.nodes : [];
+    const candidateNodes = Array.isArray(graphB?.nodes) ? graphB.nodes : [];
+    const sourceWeights = sourceNodes.map(node => Math.max(0.05, node.isCost ? 0.20 : (node.role === 'followup' ? 0.45 : 0.85)));
+    const sourceWeightTotal = sourceWeights.reduce((sum, value) => sum + value, 0) || 1;
+    let exactFunctionMatchedWeight = 0;
+    for (const match of (Array.isArray(graphDetail.matches) ? graphDetail.matches : [])) {
+        const sourceIndex = Number(match?.i);
+        const candidateIndex = Number(match?.j);
+        const sourceNode = sourceNodes[sourceIndex];
+        const candidateNode = candidateNodes[candidateIndex];
+        const sourceFunction = sourceNode?.function || sourceNode?.action || '';
+        const candidateFunction = candidateNode?.function || candidateNode?.action || '';
+        if (!sourceNode || !candidateNode || !sourceFunction || sourceFunction !== candidateFunction) continue;
+        const sourceWeight = sourceWeights[sourceIndex] || 0.05;
+        const matchScore = Math.max(0, Math.min(1, Number(match?.score) || 0));
+        exactFunctionMatchedWeight += sourceWeight * matchScore;
+    }
+    const focusedExactFunctionCoverage = sourceNodes.length
+        ? Math.max(0, Math.min(1, exactFunctionMatchedWeight / sourceWeightTotal))
+        : sourceCoverage;
+
+    const matchedPairs = (Array.isArray(graphDetail.matches) ? graphDetail.matches : [])
+        .filter(match => sourceNodes[Number(match?.i)] && candidateNodes[Number(match?.j)]);
+    const matchedSourceIndexes = new Set(matchedPairs.map(match => Number(match.i)));
+    const matchedCandidateIndexes = new Set(matchedPairs.map(match => Number(match.j)));
+    const matchedSourceNodes = [...matchedSourceIndexes].map(index => sourceNodes[index]).filter(Boolean);
+    const matchedCandidateNodes = [...matchedCandidateIndexes].map(index => candidateNodes[index]).filter(Boolean);
+    const collectNodeAnchors = nodes => {
+        const anchors = new Set();
+        for (const node of (nodes || [])) {
+            const values = node?.keywordAnchors instanceof Set
+                ? node.keywordAnchors
+                : (Array.isArray(node?.keywordAnchors) ? node.keywordAnchors : []);
+            values.forEach(value => anchors.add(value));
+        }
+        return anchors;
+    };
+    const sourceNodeAnchors = collectNodeAnchors(sourceNodes);
+    const matchedCandidateNodeAnchors = collectNodeAnchors(matchedCandidateNodes);
+    // Keep every selected source effect in the denominator; only candidate-side extras are
+    // ignored. Unmatched selected source nodes therefore remain a real coverage loss.
+    const sourceFunctions = new Set(sourceNodes
+        .map(node => node?.function || node?.family || node?.action || '').filter(Boolean));
+    const matchedCandidateFunctions = new Set(matchedCandidateNodes
+        .map(node => node?.function || node?.family || node?.action || '').filter(Boolean));
+    const originalFeatures = graphDetail.featureVector;
+    const unfocusedKeywordAnchorCoverage = Math.max(0, Math.min(1, Number(originalFeatures.keywordAnchorCoverage) || 0));
+    const unfocusedTypeCoverage = Math.max(0, Math.min(1, Number(originalFeatures.typeCoverage) || 0));
+    const focusedKeywordAnchorCoverage = sourceNodeAnchors.size && matchedCandidateNodeAnchors.size
+        ? compareMechanicalSets(sourceNodeAnchors, matchedCandidateNodeAnchors, unfocusedKeywordAnchorCoverage)
+        : unfocusedKeywordAnchorCoverage;
+    const focusedTypeCoverage = sourceFunctions.size && matchedCandidateFunctions.size
+        ? compareMechanicalSets(sourceFunctions, matchedCandidateFunctions, unfocusedTypeCoverage)
+        : unfocusedTypeCoverage;
+    const featureVector = {
+        ...originalFeatures,
+        // Preserve whole-card values explicitly for benchmark diagnostics.
+        unfocusedCandidateCoverage: Number(originalFeatures.candidateCoverage) || 0,
+        unfocusedKeywordAnchorCoverage,
+        unfocusedTypeCoverage,
+        candidateCoverage: sourceCoverage,
+        balancedCoverage: sourceCoverage,
+        keywordAnchorCoverage: focusedKeywordAnchorCoverage,
+        typeCoverage: focusedTypeCoverage,
+        exactFunctionCoverage: Math.max(
+            Math.max(0, Math.min(1, Number(originalFeatures.exactFunctionCoverage) || 0)),
+            focusedExactFunctionCoverage
+        ),
+        nodeCountRatio: 1
+    };
+    const contradiction = Math.max(0, Math.min(1, Number(featureVector.contradiction ?? graphDetail.contradiction) || 0));
+    const coreCoverage = Math.max(0, Math.min(1, Number(featureVector.sourceCoverage) || sourceCoverage));
+    const rankerScore = Math.max(0, Math.min(1,
+        featureVector.sourceCoverage * 0.22 +
+        featureVector.balancedCoverage * 0.12 +
+        featureVector.exactFunctionCoverage * 0.12 +
+        featureVector.keywordAnchorCoverage * 0.08 +
+        featureVector.semanticBridgeSimilarity * 0.15 +
+        featureVector.typeCoverage * 0.04 +
+        featureVector.orderScore * 0.07 +
+        featureVector.nodeCountRatio * 0.03 +
+        Math.max(0, 1 - contradiction) * 0.17
+    ));
+    const score = Math.max(0, Math.min(1,
+        rankerScore * (0.82 + 0.18 * Math.max(coreCoverage, featureVector.keywordAnchorCoverage)) *
+        (1 - contradiction * 0.65)
+    ));
+
+    return {
+        ...graphDetail,
+        score,
+        candidateCoverage: sourceCoverage,
+        balancedCoverage: sourceCoverage,
+        unfocusedCandidateCoverage: Number(originalFeatures.candidateCoverage) || 0,
+        sourceFocused: true,
+        featureVector,
+        evidence: [...new Set([...(graphDetail.evidence || []), 'source-focused highlighted comparison'])]
+    };
+}
+
+function calculateMechanicalSimilarityDetailed(parsedA, parsedB, profileA = null, profileB = null, pairWorkspace = null, comparisonOptions = {}) {
     const safeA = Array.isArray(parsedA) ? parsedA : [];
     const safeB = Array.isArray(parsedB) ? parsedB : [];
 
@@ -15123,13 +16850,19 @@ function calculateMechanicalSimilarityDetailed(parsedA, parsedB, profileA = null
             : directionalMechanicalSimilarity(safeA, safeB);
         if (sourceCoverage <= 0) return 0;
         const candidateExcess = calculateCandidateMechanicalExcess(safeA, safeB, hasPairWorkspace ? pairWorkspace : null);
-        const excessPenalty = 0.18 * Math.pow(candidateExcess, 1.25);
+        // Additional printed abilities are relevant to whole-card similarity, but not a reason to
+        // down-rank a card whose selected ability is an excellent direct match.
+        const excessPenaltyWeight = comparisonOptions?.sourceFocused === true ? 0.04 : 0.18;
+        const excessPenalty = excessPenaltyWeight * Math.pow(candidateExcess, 1.25);
         return Math.max(0, Math.min(1, sourceCoverage * (1 - excessPenalty)));
     })();
 
     const graphA = safeA._mechanicalGraph || buildMechanicalEffectGraph(null, '', safeA);
     const graphB = safeB._mechanicalGraph || buildMechanicalEffectGraph(null, '', safeB);
-    const graph = calculateMechanicalGraphSimilarity(graphA, graphB);
+    const graphBase = calculateMechanicalGraphSimilarity(graphA, graphB);
+    const graph = comparisonOptions?.sourceFocused === true
+        ? buildSourceFocusedMechanicalGraphDetail(graphBase, graphA, graphB)
+        : graphBase;
 
     const universal = calculateUniversalMechanicSimilarity(
         profileA || buildUniversalMechanicProfile(null, '', safeA),
@@ -15180,6 +16913,8 @@ function calculateMechanicalSimilarityDetailed(parsedA, parsedB, profileA = null
     else if (explicitContrast.kind === 'blink-vs-exile-removal') score = Math.min(score, 0.52);
     else if (explicitContrast.kind === 'token-multiplier-vs-token-creation') score = Math.min(score, 0.58);
     else if (explicitContrast.kind === 'reanimation-vs-graveyard-recursion') score = Math.min(score * 0.85, 0.72);
+    else if (explicitContrast.kind === 'destroy-vs-exile-removal') score = Math.min(score, 0.48);
+    else if (explicitContrast.kind === 'tap-vs-sacrifice-mana-activation') score = Math.min(score, 0.68);
 
     return {
         score,
@@ -15671,6 +17406,15 @@ function runManaSearchRepeatabilityRegressionSuite({ log = true } = {}) {
         const arenaLiveIntent = getSearchIntent(phyrexianArena, arenaHighlights);
         const arenaIntentFunctions = arenaLiveIntent.parsedEffects.map(effect => effect?.canonical?.function).filter(Boolean);
         const arenaModel = buildSearchIntentPresentationModel(phyrexianArena, arenaHighlights);
+        const arenaHighlightProfiles = buildHighlightIntentProfiles(arenaHighlights, phyrexianArena, phyrexianArena.oracle_text);
+        const arenaFocusedFunctions = arenaHighlightProfiles.flatMap(profile => profile.recognizedEffects || [])
+            .map(effect => effect?.canonical?.function).filter(Boolean);
+        results.push({
+            id: 'focused-source-selection-preserves-each-selected-effect-when-fragment-alignment-is-ambiguous',
+            pass: arenaFocusedFunctions.includes('card_draw') && arenaFocusedFunctions.includes('lose_life') &&
+                arenaHighlightProfiles.some(profile => profile.focusedSourceSelection === true),
+            functions: arenaFocusedFunctions
+        });
         results.push({
             id: 'live-highlight-intent-retains-life-payment-as-a-scored-effect',
             pass: arenaIntentFunctions.includes('card_draw') && arenaIntentFunctions.includes('lose_life') &&
@@ -15947,6 +17691,84 @@ function runManaSearchRepeatabilityRegressionSuite({ log = true } = {}) {
         const mixedClauses = 'At the beginning of your upkeep, draw a card. Draw a card.';
         const oneShotContext = findRepeatabilityContextClause('Draw a card.', mixedClauses);
         results.push({ id: 'standalone-effect-does-not-inherit-neighboring-trigger', pass: !/at the beginning of your upkeep/i.test(oneShotContext), context: oneShotContext });
+
+        const darkConfidantOracle = 'At the beginning of your upkeep, reveal the top card of your library and put that card into your hand. You lose life equal to its mana value.';
+        const darkLifeEffect = {
+            action: 'lose_life',
+            raw: 'You lose life equal to its mana value.',
+            contextClause: 'You lose life equal to its mana value.',
+            canonical: { function: 'lose_life', params: { raw: 'You lose life equal to its mana value.' } }
+        };
+        const darkLifeContext = findRepeatabilityContextClause(darkLifeEffect.raw, darkConfidantOracle);
+        const darkLifeProfile = inferEffectRepeatabilityProfile(
+            { name: 'Dark Confidant', type_line: 'Creature — Human Wizard' },
+            darkLifeEffect,
+            darkConfidantOracle
+        );
+        results.push({
+            id: 'dark-confidant-follow-up-life-cost-inherits-upkeep-trigger',
+            pass: /at the beginning of your upkeep/i.test(darkLifeContext) &&
+                darkLifeProfile.kind === 'periodic_trigger' &&
+                darkLifeProfile.cardLevelGroup === 'repeatable_engine',
+            context: darkLifeContext,
+            profile: darkLifeProfile
+        });
+
+        const manaVaultOracle = 'At the beginning of your upkeep, you may pay {4}. If you do, untap Mana Vault.';
+        const manaVaultUntapEffect = {
+            action: 'untap',
+            raw: 'untap Mana Vault',
+            contextClause: 'If you do, untap Mana Vault.',
+            canonical: { function: 'untap', params: { raw: 'untap Mana Vault' } }
+        };
+        const manaVaultUntapContext = findRepeatabilityContextClause(manaVaultUntapEffect.contextClause, manaVaultOracle);
+        const manaVaultUntapProfile = inferEffectRepeatabilityProfile(
+            { name: 'Mana Vault', type_line: 'Artifact' },
+            manaVaultUntapEffect,
+            manaVaultOracle
+        );
+        results.push({
+            id: 'conditional-untap-follow-up-inherits-upkeep-trigger',
+            pass: /at the beginning of your upkeep/i.test(manaVaultUntapContext) &&
+                manaVaultUntapProfile.kind === 'periodic_trigger',
+            context: manaVaultUntapContext,
+            profile: manaVaultUntapProfile
+        });
+
+        // An activated ability may delay its output until a later end step. The acquisition
+        // remains repeatable because the player can pay and activate it again.
+        const necropotenceActivationOracle = 'Pay 1 life: Exile the top card of your library face down. Put that card into your hand at the beginning of the next end step.';
+        const necropotenceFollowup = 'Put that card into your hand at the beginning of the next end step.';
+        const necropotenceFollowupContext = findRepeatabilityContextClause(
+            necropotenceFollowup, necropotenceActivationOracle
+        );
+        const necropotenceFollowupEffect = {
+            action: 'draw',
+            raw: necropotenceFollowup,
+            contextClause: necropotenceFollowup,
+            canonical: { function: 'card_draw', params: { raw: necropotenceFollowup } }
+        };
+        const necropotenceFollowupProfile = inferEffectRepeatabilityProfile(
+            { name: 'Necropotence', type_line: 'Enchantment' },
+            necropotenceFollowupEffect,
+            necropotenceActivationOracle
+        );
+        results.push({
+            id: 'activated-card-acquisition-remains-repeatable-through-delayed-end-step',
+            pass: /pay 1 life: exile the top card/i.test(necropotenceFollowupContext) &&
+                necropotenceFollowupProfile.kind === 'repeatable_activation' &&
+                necropotenceFollowupProfile.cardLevelGroup === 'repeatable_engine',
+            context: necropotenceFollowupContext,
+            profile: necropotenceFollowupProfile
+        });
+
+        const independentLifeOracle = 'At the beginning of your upkeep, draw a card.\nYou lose 2 life.';
+        const independentLifeContext = findRepeatabilityContextClause('You lose 2 life.', independentLifeOracle);
+        results.push({
+            id: 'separate-oracle-paragraph-does-not-inherit-neighboring-trigger',
+            pass: !/at the beginning of your upkeep/i.test(independentLifeContext),
+            context: independentLifeContext
+        });
     } catch (error) {
         results.push({ id: 'trigger-identity-and-timing-regressions', pass: false, error: error?.message || String(error) });
     }
@@ -16508,6 +18330,32 @@ function runManaSearchRealCardBenchmarkSuite({ benchmark = null, log = true } = 
                 rawScore: Number.isFinite(Number(detail?.rawScore)) ? Number(Number(detail.rawScore).toFixed(4)) : null,
                 repeatabilityMismatch: Number(detail?.repeatabilityMismatch) || 0,
                 contrast: detail?.explicitContrast || null,
+                diagnostics: test.debug === true ? {
+                    sourceEffects: parsedA.effects.map(effect => ({
+                        raw: effect?.raw || '',
+                        action: effect?.action || null,
+                        canonicalFunction: effect?.canonical?.function || null,
+                        from: effect?.from || effect?.canonical?.params?.from || null,
+                        to: effect?.to || effect?.canonical?.params?.to || null,
+                        object: effect?.object || effect?.canonical?.params?.object || null,
+                        isCostEffect: Boolean(effect?.isCostEffect || effect?.canonical?.params?.isCostEffect),
+                        isSecondaryAtom: Boolean(effect?.isSecondaryAtom),
+                        importance: Number.isFinite(Number(effect?.importance)) ? Number(Number(effect.importance).toFixed(4)) : null,
+                        activationCost: effect?.activationCost || null
+                    })),
+                    candidateEffects: parsedB.effects.map(effect => ({
+                        raw: effect?.raw || '',
+                        action: effect?.action || null,
+                        canonicalFunction: effect?.canonical?.function || null,
+                        from: effect?.from || effect?.canonical?.params?.from || null,
+                        to: effect?.to || effect?.canonical?.params?.to || null,
+                        object: effect?.object || effect?.canonical?.params?.object || null,
+                        isCostEffect: Boolean(effect?.isCostEffect || effect?.canonical?.params?.isCostEffect),
+                        isSecondaryAtom: Boolean(effect?.isSecondaryAtom),
+                        importance: Number.isFinite(Number(effect?.importance)) ? Number(Number(effect.importance).toFixed(4)) : null,
+                        activationCost: effect?.activationCost || null
+                    }))
+                } : null,
                 expectation,
                 failures,
                 pass: failures.length === 0
@@ -16568,6 +18416,945 @@ function runManaSearchRealCardBenchmarkSuite({ benchmark = null, log = true } = 
     return report;
 }
 try { window.runManaSearchRealCardBenchmarkSuite = runManaSearchRealCardBenchmarkSuite; } catch (_) {}
+
+// Balanced, labeled baseline for the production scoring components. It records per-channel ranks
+// and scores while pinning strategic-role separation thresholds against curated positive and
+// negative pairs. Mechanical and functional scoring remain independently measured.
+function runManaSearchScoringBaselineSuite({ benchmark = null, cardSelectionBenchmark = null, log = true } = {}) {
+    const cards = Array.isArray(benchmark?.cards) ? benchmark.cards : [];
+    const scenarios = Array.isArray(benchmark?.scenarios) ? benchmark.scenarios : [];
+    const byId = new Map(cards.map(card => [String(card.id || ''), card]));
+    const parsedById = new Map();
+    const cardProfiles = [];
+    const labels = ['same-mechanic', 'same-role-different-mechanic', 'surface-similarity-only', 'poor-match'];
+    const channels = ['mechanical', 'functional', 'strategicRole', 'creatureStats', 'typeLineSimilarity', 'cardProximity', 'vanillaCreatureComposite'];
+    const round = value => value == null ? null : (Number.isFinite(Number(value)) ? Number(Number(value).toFixed(4)) : null);
+
+    const getProfile = id => {
+        if (parsedById.has(id)) return parsedById.get(id);
+        const card = byId.get(String(id));
+        if (!card) throw new Error('Missing scoring baseline card: ' + id);
+        const oracle = String(card.oracle_text || '');
+        const rawEffects = parseMTGEffect(oracle);
+        const effects = annotateEffectRepeatability(card, rawEffects, oracle);
+        const mechanicProfile = buildUniversalMechanicProfile(card, oracle, effects);
+        const graph = buildMechanicalEffectGraph(card, oracle, effects);
+        effects._mechanicProfile = mechanicProfile;
+        effects._mechanicalGraph = graph;
+        const roleProfile = inferStrategicRoleProfile(card, effects, '');
+        const roleFingerprint = buildStrategicRoleFingerprint(card, effects, roleProfile);
+        const entry = { card, oracle, rawEffects, effects, mechanicProfile, graph, roleProfile, roleFingerprint };
+        parsedById.set(id, entry);
+        cardProfiles.push({
+            id: card.id,
+            name: card.name,
+            parsedEffectCount: effects.length,
+            recognizedFunctions: [...new Set((effects || []).flatMap(effect => [
+                effect?.canonical?.function, effect?.function, effect?.action
+            ]).map(value => String(value || '').trim()).filter(Boolean))].sort(),
+            inferredRoles: (roleProfile || []).map(role => ({
+                role: role.role,
+                score: round(role.score),
+                confidence: round(role.confidence),
+                evidence: role.evidence || null
+            }))
+        });
+        return entry;
+    };
+
+    const caseResults = [];
+    const failures = [];
+    for (const scenario of scenarios) {
+        try {
+            const source = getProfile(scenario.sourceCardId);
+            const candidateRows = [];
+            for (const candidate of (scenario.candidates || [])) {
+                if (!labels.includes(candidate.label)) throw new Error('Unknown candidate label: ' + candidate.label);
+                const parsed = getProfile(candidate.cardId);
+                const detail = calculateMechanicalSimilarityDetailed(
+                    source.effects, parsed.effects, source.mechanicProfile, parsed.mechanicProfile
+                );
+                const functional = calculateFunctionalSimilarity(
+                    source.effects, parsed.effects,
+                    { universal: detail.universal, graphDetail: detail.graphDetail }
+                );
+                const strategicRole = calculateStrategicRoleScore(
+                    source.roleProfile, parsed.roleProfile, source.roleFingerprint, parsed.roleFingerprint
+                );
+                const hasCreatureStats =
+                    /\bcreature\b/i.test(String(source.card.type_line || '')) &&
+                    /\bcreature\b/i.test(String(parsed.card.type_line || '')) &&
+                    Number.isFinite(Number(source.card.power)) && Number.isFinite(Number(source.card.toughness)) &&
+                    Number.isFinite(Number(parsed.card.power)) && Number.isFinite(Number(parsed.card.toughness));
+                // Keep printed-stat similarity separate from type, mana-value, and color proximity.
+                // This makes the same-stats/different-mechanic control directly interpretable.
+                const statValues = hasCreatureStats
+                    ? ['power', 'toughness'].map(stat =>
+                        Math.max(0, 1 - Math.abs(Number(source.card[stat]) - Number(parsed.card[stat])) / 6))
+                    : [];
+                const creatureStats = statValues.length
+                    ? statValues.reduce((sum, value) => sum + value, 0) / statValues.length
+                    : null;
+                const typeTokens = ['creature', 'instant', 'sorcery', 'artifact', 'enchantment', 'land', 'planeswalker', 'battle', 'kindred'];
+                const sourceTypeLine = String(source.card.type_line || '').toLowerCase();
+                const candidateTypeLine = String(parsed.card.type_line || '').toLowerCase();
+                const typeSetA = typeTokens.filter(token => sourceTypeLine.split(/[^a-z]+/).includes(token));
+                const typeSetB = typeTokens.filter(token => candidateTypeLine.split(/[^a-z]+/).includes(token));
+                const typeUnion = new Set([...typeSetA, ...typeSetB]);
+                const typeLineSimilarity = sourceTypeLine && candidateTypeLine
+                    ? (typeUnion.size ? typeSetA.filter(token => typeSetB.includes(token)).length / typeUnion.size : 0)
+                    : null;
+                const sourceMv = source.card.mana_value ?? source.card.cmc;
+                const candidateMv = parsed.card.mana_value ?? parsed.card.cmc;
+                const sourceHasColors = Array.isArray(source.card.color_identity) || Array.isArray(source.card.colors);
+                const candidateHasColors = Array.isArray(parsed.card.color_identity) || Array.isArray(parsed.card.colors);
+                const hasFullProximityData = Number.isFinite(Number(sourceMv)) &&
+                    Number.isFinite(Number(candidateMv)) && sourceHasColors && candidateHasColors &&
+                    (Array.isArray(source.card.type_line) || typeof source.card.type_line === 'string') &&
+                    (Array.isArray(parsed.card.type_line) || typeof parsed.card.type_line === 'string');
+                const cardProximity = hasFullProximityData
+                    ? round(calculateCardProximityScore(source.card, parsed.card))
+                    : null;
+                const vanillaCreatureComposite = hasCreatureStats
+                    ? round(calculateVanillaCreatureSimilarity(source.card, parsed.card))
+                    : null;
+                candidateRows.push({
+                    cardId: parsed.card.id,
+                    card: parsed.card.name,
+                    label: candidate.label,
+                    rationale: candidate.rationale || '',
+                    scores: {
+                        mechanical: round(detail?.score),
+                        functional: round(functional),
+                        strategicRole: round(strategicRole),
+                        creatureStats: round(creatureStats),
+                        typeLineSimilarity: round(typeLineSimilarity),
+                        cardProximity,
+                        vanillaCreatureComposite
+                    },
+                    ranks: {}
+                });
+            }
+
+            for (const channel of channels) {
+                const available = candidateRows.filter(row =>
+                    row.scores[channel] != null && Number(row.scores[channel]) > 0
+                );
+                for (const row of candidateRows) {
+                    if (row.scores[channel] == null || Number(row.scores[channel]) <= 0) {
+                        row.ranks[channel] = null;
+                        continue;
+                    }
+                    // Competition rank among candidates with positive evidence. A zero is "no
+                    // signal", not a tie for first place when every candidate lacks that feature.
+                    row.ranks[channel] = 1 + available.filter(other =>
+                        Number(other.scores[channel]) > Number(row.scores[channel]) + 0.0000001
+                    ).length;
+                }
+            }
+            const preferredLabel = scenario.intent === 'deck-role'
+                ? 'same-role-different-mechanic' : 'same-mechanic';
+            const preferredCandidate = candidateRows.find(row => row.label === preferredLabel) || null;
+            caseResults.push({
+                id: scenario.id,
+                name: scenario.name,
+                sourceCard: source.card.name,
+                intent: scenario.intent,
+                queryGoal: scenario.queryGoal || '',
+                preferredLabel,
+                preferredRanks: Object.fromEntries(channels.map(channel => [
+                    channel, preferredCandidate?.ranks?.[channel] ?? null
+                ])),
+                candidates: candidateRows
+            });
+        } catch (error) {
+            failures.push({ id: scenario?.id || 'unknown', error: error?.message || String(error) });
+        }
+    }
+
+    // Separate manually labeled strategic-role pairs from the four-class mechanic baseline.
+    // These measurements record current role-channel behavior without assuming a target score
+    // or changing the production scorer's weights.
+    const rolePairResults = [];
+    const rolePairRoleMembers = {
+        'mana-acceleration': ['fast_mana', 'land_ramp', 'catch_up_ramp'],
+        'repeatable-card-advantage': ['card_advantage_engine'],
+        'token-production': ['token_production', 'token_engine', 'token_multiplier'],
+        'sacrifice-outlet': ['sacrifice_outlet'],
+        'library-tutoring': ['tutor'],
+        'protection': ['protection'],
+        'spell-cost-reduction': ['spell_cost_reduction']
+    };
+    for (const pair of (benchmark.rolePairs || [])) {
+        try {
+            const source = getProfile(pair.sourceCardId);
+            const candidate = getProfile(pair.candidateCardId);
+            const allowedRoles = rolePairRoleMembers[pair.role] || [];
+            const sourceRoleScope = source.roleProfile.filter(role => allowedRoles.includes(role.role));
+            const candidateRoleScope = candidate.roleProfile.filter(role => allowedRoles.includes(role.role));
+            const sourceFingerprint = allowedRoles.includes(source.roleFingerprint?.role) ? source.roleFingerprint : null;
+            const candidateFingerprint = allowedRoles.includes(candidate.roleFingerprint?.role) ? candidate.roleFingerprint : null;
+            // Score only the requested role family. A card's unrelated token or removal role
+            // must not make it appear to match a sacrifice-outlet pair, for example.
+            const score = calculateStrategicRoleScore(
+                sourceRoleScope, candidateRoleScope, sourceFingerprint, candidateFingerprint
+            );
+            const summarizeRoles = roles => roles.map(role => ({
+                role: role.role, group: role.group, score: round(role.score),
+                anchors: Array.isArray(role.anchors) ? role.anchors.slice() : [],
+                confidence: round(role.confidence), evidence: role.evidence
+            }));
+            rolePairResults.push({
+                id: pair.id,
+                role: pair.role,
+                sourceCardId: pair.sourceCardId,
+                sourceCard: source.card.name,
+                candidateCardId: pair.candidateCardId,
+                candidateCard: candidate.card.name,
+                label: pair.label,
+                rationale: pair.rationale || '',
+                strategicRoleScore: round(score),
+                sourceRoles: summarizeRoles(sourceRoleScope),
+                candidateRoles: summarizeRoles(candidateRoleScope),
+                sourceOtherRoles: summarizeRoles(source.roleProfile.filter(role => !allowedRoles.includes(role.role))),
+                candidateOtherRoles: summarizeRoles(candidate.roleProfile.filter(role => !allowedRoles.includes(role.role)))
+            });
+        } catch (error) {
+            failures.push({ id: pair?.id || 'unknown-role-pair', error: error?.message || String(error) });
+        }
+    }
+    const rolePairSummary = {};
+    for (const role of [...new Set(rolePairResults.map(pair => pair.role))]) {
+        const rows = rolePairResults.filter(pair => pair.role === role);
+        const positive = rows.filter(pair => pair.label === 'same-role');
+        const negative = rows.filter(pair => pair.label === 'not-same-role');
+        rolePairSummary[role] = {
+            pairCount: rows.length,
+            sameRoleMeanScore: positive.length ? round(positive.reduce((sum, pair) => sum + Number(pair.strategicRoleScore || 0), 0) / positive.length) : null,
+            notSameRoleMeanScore: negative.length ? round(negative.reduce((sum, pair) => sum + Number(pair.strategicRoleScore || 0), 0) / negative.length) : null
+        };
+    }
+
+    const summaryByLabel = {};
+    for (const label of labels) {
+        const rows = caseResults.flatMap(test => test.candidates.filter(candidate => candidate.label === label));
+        summaryByLabel[label] = { candidateCount: rows.length, channels: {} };
+        for (const channel of channels) {
+            const measured = rows.filter(row => row.scores[channel] != null && row.ranks[channel] != null);
+            summaryByLabel[label].channels[channel] = {
+                measuredCount: measured.length,
+                meanScore: measured.length ? round(measured.reduce((sum, row) => sum + row.scores[channel], 0) / measured.length) : null,
+                meanRank: measured.length ? round(measured.reduce((sum, row) => sum + row.ranks[channel], 0) / measured.length) : null,
+                topRankRate: measured.length ? round(measured.filter(row => row.ranks[channel] === 1).length / measured.length) : null
+            };
+        }
+    }
+
+    const labelCounts = Object.fromEntries(labels.map(label => [
+        label, caseResults.reduce((count, test) => count + test.candidates.filter(row => row.label === label).length, 0)
+    ]));
+    const intentSummary = {};
+    for (const intent of ['mechanic-equivalence', 'deck-role']) {
+        const rows = caseResults.filter(test => test.intent === intent);
+        intentSummary[intent] = {
+            scenarioCount: rows.length,
+            preferredCandidateMeanRank: Object.fromEntries(channels.map(channel => {
+                const values = rows.map(test => test.preferredRanks[channel]).filter(value => Number.isFinite(value));
+                return [channel, values.length ? round(values.reduce((sum, value) => sum + value, 0) / values.length) : null];
+            }))
+        };
+    }
+
+    const measurementChecks = [];
+    // Deterministic role-profile checks for library filtering and hand filtering. These checks
+    // keep the selection signal separate from raw draw, mill, and graveyard recovery.
+    const buildSelectionUnitProfile = card => {
+        const effects = annotateEffectRepeatability(card, parseMTGEffect(card.oracle_text || ''), card.oracle_text || '');
+        const roleProfile = inferStrategicRoleProfile(card, effects, '');
+        const selectionRole = roleProfile.find(role => role.role === 'card_selection') || null;
+        const fingerprint = buildStrategicRoleFingerprint(card, effects, roleProfile);
+        return { card, effects, roleProfile, selectionRole, fingerprint };
+    };
+    const selectionUnitCards = {
+        scry: buildSelectionUnitProfile({ id: 'selection-unit-scry', name: 'Selection Unit Scry', type_line: 'Instant', oracle_text: 'Scry 2, then draw a card.' }),
+        surveil: buildSelectionUnitProfile({ id: 'selection-unit-surveil', name: 'Selection Unit Surveil', type_line: 'Instant', oracle_text: 'Surveil 1, then draw a card.' }),
+        loot: buildSelectionUnitProfile({ id: 'selection-unit-loot', name: 'Selection Unit Loot', type_line: 'Sorcery', oracle_text: 'Draw two cards, then discard two cards.' }),
+        rummage: buildSelectionUnitProfile({ id: 'selection-unit-rummage', name: 'Selection Unit Rummage', type_line: 'Instant', oracle_text: 'As an additional cost to cast this spell, discard a card. Draw two cards.' }),
+        top: buildSelectionUnitProfile({ id: 'selection-unit-top', name: 'Selection Unit Top', type_line: 'Sorcery', oracle_text: 'Look at the top three cards of your library, then put them back in any order.' }),
+        draw: buildSelectionUnitProfile({ id: 'selection-unit-draw', name: 'Selection Unit Draw', type_line: 'Sorcery', oracle_text: 'Draw three cards.' }),
+        mill: buildSelectionUnitProfile({ id: 'selection-unit-mill', name: 'Selection Unit Mill', type_line: 'Sorcery', oracle_text: 'Target player mills five cards.' }),
+        recursion: buildSelectionUnitProfile({ id: 'selection-unit-recursion', name: 'Selection Unit Recursion', type_line: 'Sorcery', oracle_text: 'Return target card from your graveyard to your hand.' }),
+        discard: buildSelectionUnitProfile({ id: 'selection-unit-discard', name: 'Selection Unit Discard', type_line: 'Sorcery', oracle_text: 'Discard a card.' })
+    };
+    const selectionDescriptorChecks = {
+        scry: Boolean(selectionUnitCards.scry.selectionRole?.evidence?.selectionMethods?.includes('scry') &&
+            selectionUnitCards.scry.selectionRole?.evidence?.selectionScopes?.includes('library-top') &&
+            selectionUnitCards.scry.selectionRole?.evidence?.selectionOperations?.includes('filter-top-cards')),
+        surveil: Boolean(selectionUnitCards.surveil.selectionRole?.evidence?.selectionMethods?.includes('surveil') &&
+            selectionUnitCards.surveil.selectionRole?.evidence?.selectionDestinations?.includes('graveyard') &&
+            !selectionUnitCards.surveil.roleProfile.some(role => role.role === 'mill_engine')),
+        rummageAndLoot: Boolean(selectionUnitCards.rummage.selectionRole?.evidence?.selectionMethods?.includes('rummage') &&
+            selectionUnitCards.loot.selectionRole?.evidence?.selectionMethods?.includes('loot') &&
+            selectionUnitCards.rummage.selectionRole?.evidence?.selectionOperations?.includes('discard-then-draw') &&
+            selectionUnitCards.loot.selectionRole?.evidence?.selectionOperations?.includes('draw-then-discard')),
+        topLibrary: Boolean(selectionUnitCards.top.selectionRole?.evidence?.selectionMethods?.includes('top-library-inspection') &&
+            selectionUnitCards.top.selectionRole?.evidence?.selectionOperations?.includes('reorder-top-cards')),
+        negativeIsolation: ['draw', 'mill', 'recursion', 'discard'].every(key => !selectionUnitCards[key].selectionRole)
+    };
+    const lootToRummageScore = calculateStrategicRoleScore(
+        selectionUnitCards.loot.selectionRole ? [selectionUnitCards.loot.selectionRole] : [],
+        selectionUnitCards.rummage.selectionRole ? [selectionUnitCards.rummage.selectionRole] : [],
+        selectionUnitCards.loot.fingerprint?.role === 'card_selection' ? selectionUnitCards.loot.fingerprint : null,
+        selectionUnitCards.rummage.fingerprint?.role === 'card_selection' ? selectionUnitCards.rummage.fingerprint : null
+    );
+    const handFilterHardNegativeScores = ['draw', 'mill', 'recursion'].map(key =>
+        calculateStrategicRoleScore(
+            selectionUnitCards.loot.selectionRole ? [selectionUnitCards.loot.selectionRole] : [],
+            selectionUnitCards[key].selectionRole ? [selectionUnitCards[key].selectionRole] : []
+        )
+    );
+    const selectionRoleEvidenceDoesNotBorrowNeighboringActions = [
+        selectionUnitCards.scry, selectionUnitCards.surveil, selectionUnitCards.rummage,
+        selectionUnitCards.loot, selectionUnitCards.top
+    ].every(item => {
+        const evidence = item.selectionRole?.evidence;
+        return evidence?.actions?.includes('card_selection_filtering') &&
+            evidence?.selectionEvidence?.length > 0 &&
+            !evidence.actions.some(action => ['card_draw', 'mill', 'reanimate', 'recursion'].includes(action));
+    });
+    measurementChecks.push({
+        id: 'selection-evidence-distinguishes-scry-surveil-rummage-loot-and-top-library-filtering',
+        pass: Object.values(selectionDescriptorChecks).every(Boolean) &&
+            selectionRoleEvidenceDoesNotBorrowNeighboringActions &&
+            lootToRummageScore > Math.max(0, ...handFilterHardNegativeScores),
+        observed: {
+            descriptorChecks: selectionDescriptorChecks,
+            selectionEvidence: Object.fromEntries(['scry', 'surveil', 'rummage', 'loot', 'top'].map(key => [
+                key, selectionUnitCards[key].selectionRole?.evidence || null
+            ])),
+            lootToRummageScore: round(lootToRummageScore),
+            rawDrawMillAndRecursionScores: handFilterHardNegativeScores.map(round)
+        }
+    });
+
+    const statScenario = caseResults.find(test => test.id === 'mana-dork');
+    const statDecoy = statScenario?.candidates.find(candidate => candidate.cardId === 'soul-warden');
+    measurementChecks.push({
+        id: 'creature-stat-channel-is-power-toughness-only',
+        pass: statDecoy?.scores?.creatureStats === 1 &&
+            Number.isFinite(statDecoy?.scores?.vanillaCreatureComposite) &&
+            statDecoy.scores.vanillaCreatureComposite < 1,
+        observed: {
+            creatureStats: statDecoy?.scores?.creatureStats ?? null,
+            vanillaCreatureComposite: statDecoy?.scores?.vanillaCreatureComposite ?? null
+        }
+    });
+
+    // Regression: Psychic Corrosion watches a draw event but mills opponents; it is not a
+    // card-acquisition engine. Rhystic Study is the positive control: its resolution really draws.
+    const corrosion = getProfile('psychic-corrosion');
+    const rhystic = getProfile('rhystic-study');
+    const corrosionMill = corrosion.effects.find(effect => effect?.canonical?.function === 'mill');
+    const corrosionDrawEffects = corrosion.effects.filter(isDirectCardDrawOutcome);
+    const corrosionCardAdvantage = corrosion.roleProfile.some(role => role.role === 'card_advantage_engine');
+    const rhysticDrawEffects = rhystic.effects.filter(isDirectCardDrawOutcome);
+    const rhysticCardAdvantage = rhystic.roleProfile.some(role => role.role === 'card_advantage_engine');
+    const corrosionToRhysticDetail = calculateMechanicalSimilarityDetailed(
+        corrosion.effects, rhystic.effects, corrosion.mechanicProfile, rhystic.mechanicProfile
+    );
+    const corrosionToRhysticFunctional = calculateFunctionalSimilarity(
+        corrosion.effects, rhystic.effects,
+        { universal: corrosionToRhysticDetail.universal, graphDetail: corrosionToRhysticDetail.graphDetail }
+    );
+    const corrosionToRhysticRole = calculateStrategicRoleScore(
+        corrosion.roleProfile, rhystic.roleProfile, corrosion.roleFingerprint, rhystic.roleFingerprint
+    );
+    const corrosionTrigger = corrosionMill?.triggerProfile || corrosionMill?.canonical?.params?.triggerProfile || null;
+    const corrosionTarget = corrosionMill?.targetProfile || corrosionMill?.canonical?.params?.targetProfile || null;
+    const corrosionRepeatability = getEffectRepeatabilityProfile(corrosionMill);
+    measurementChecks.push({
+        id: 'draw-trigger-is-not-counted-as-card-advantage',
+        pass: Boolean(corrosionMill) &&
+            corrosionDrawEffects.length === 0 &&
+            !corrosionCardAdvantage &&
+            !corrosion.mechanicProfile.actions.has('draw') &&
+            corrosion.mechanicProfile.parsedActions.has('mill') &&
+            rhystic.mechanicProfile.parsedActions.has('draw') &&
+            rhystic.mechanicProfile.actions.has('draw') &&
+            String(corrosionMill?.raw || '').toLowerCase().includes('mills') &&
+            corrosionTrigger?.type === 'event' &&
+            corrosionTrigger?.event === 'draw_card' &&
+            corrosionTarget?.kind === 'each' &&
+            corrosionTarget?.scope === 'opponent' &&
+            corrosionTarget?.object === 'opponent' &&
+            corrosionMill?.object === 'card' &&
+            corrosionRepeatability?.group === 'repeatable_engine' &&
+            corrosionRepeatability?.kind === 'repeatable_trigger' &&
+            rhysticDrawEffects.length > 0 &&
+            rhysticCardAdvantage &&
+            corrosionToRhysticRole < 0.5 &&
+            corrosionToRhysticFunctional < 0.65,
+        observed: {
+            corrosionFunctions: [...new Set(corrosion.effects.map(effect => effect?.canonical?.function).filter(Boolean))],
+            corrosionRoles: corrosion.roleProfile.map(role => role.role),
+            corrosionTrigger,
+            corrosionTarget,
+            corrosionRepeatability,
+            rhysticFunctions: [...new Set(rhystic.effects.map(effect => effect?.canonical?.function).filter(Boolean))],
+            rhysticRoles: rhystic.roleProfile.map(role => role.role),
+            rhysticDirectDrawEffectCount: rhysticDrawEffects.length,
+            pairScores: {
+                mechanical: round(corrosionToRhysticDetail?.score),
+                functional: round(corrosionToRhysticFunctional),
+                strategicRole: round(corrosionToRhysticRole)
+            }
+        }
+    });
+
+    // Role profile checks validate evidence and coverage independently from score tuning.
+    const wildGrowth = getProfile('wild-growth');
+    const arcaneSignet = getProfile('arcane-signet');
+    const cultivate = getProfile('cultivate');
+    const raiseAlarm = getProfile('raise-the-alarm');
+    const spawningPit = getProfile('spawning-pit');
+    const villageRites = getProfile('village-rites');
+    const parallelLives = getProfile('parallel-lives');
+    const vorinclex = getProfile('vorinclex-monstrous-raider');
+    const hasRole = (entry, role) => entry.roleProfile.some(item => item.role === role);
+    const evidenceKeys = ['actions', 'resources', 'timing', 'repeatability', 'costs', 'restrictions',
+        'searchScopes', 'searchDestinations', 'protectionMethods', 'protectionScopes', 'protectionTargets',
+        'interactionMethods', 'interactionScopes', 'interactionTargets', 'interactionOutcomes',
+        'recursionSources', 'recursionDestinations', 'recursionObjects', 'recursionMethods',
+        'costReductionScopes', 'costReductionAmounts', 'costReductionPayments', 'costReductionControllers', 'costReductionModes'];
+    const allRoleEvidenceStructured = [wildGrowth, arcaneSignet, cultivate, raiseAlarm, spawningPit, villageRites, parallelLives, vorinclex, rhystic].every(entry =>
+        entry.roleProfile.every(role =>
+            Number.isFinite(Number(role.confidence)) &&
+            Number(role.confidence) >= 0.35 && Number(role.confidence) <= 0.98 &&
+            evidenceKeys.every(key => Array.isArray(role.evidence?.[key])) &&
+            Array.isArray(role.evidence?.confidenceEvidence)
+        )
+    );
+    measurementChecks.push({
+        id: 'strategic-role-profiles-have-confidence-and-structured-evidence',
+        pass: allRoleEvidenceStructured &&
+            hasRole(wildGrowth, 'fast_mana') &&
+            hasRole(arcaneSignet, 'fast_mana') &&
+            hasRole(cultivate, 'land_ramp') &&
+            hasRole(rhystic, 'card_advantage_engine') &&
+            hasRole(raiseAlarm, 'token_production') &&
+            hasRole(spawningPit, 'token_production') &&
+            hasRole(spawningPit, 'sacrifice_outlet') &&
+            !hasRole(villageRites, 'sacrifice_outlet'),
+        observed: {
+            allRoleEvidenceStructured,
+            wildGrowthRoles: wildGrowth.roleProfile.map(role => role.role),
+            cultivateRoles: cultivate.roleProfile.map(role => role.role),
+            rhysticRoles: rhystic.roleProfile.map(role => role.role),
+            raiseAlarmRoles: raiseAlarm.roleProfile.map(role => role.role),
+            spawningPitRoles: spawningPit.roleProfile.map(role => role.role),
+            villageRitesRoles: villageRites.roleProfile.map(role => role.role),
+            multiRoleSacrificeTokenProfile: hasRole(spawningPit, 'token_production') && hasRole(spawningPit, 'sacrifice_outlet'),
+            arcaneSignetRoles: arcaneSignet.roleProfile.map(role => role.role)
+        }
+    });
+    measurementChecks.push({
+        id: 'counter-doubling-is-not-mistaken-for-token-production',
+        pass: hasRole(parallelLives, 'token_multiplier') && hasRole(parallelLives, 'token_production') &&
+            !hasRole(vorinclex, 'token_multiplier') && !hasRole(vorinclex, 'token_production') &&
+            !hasRole(vorinclex, 'token_engine'),
+        observed: {
+            parallelLivesRoles: parallelLives.roleProfile.map(role => role.role),
+            vorinclexRoles: vorinclex.roleProfile.map(role => role.role),
+            vorinclexFunctions: [...new Set(vorinclex.effects.map(effect => effect?.canonical?.function).filter(Boolean))]
+        }
+    });
+
+    // A targeted shield protects one selected card; keep it distinct from a board-wide shield.
+    // Trigger-only mentions of hexproof must not be mistaken for an effect that grants it.
+    const singleTargetShieldCard = {
+        name: 'Single-Target Shield Unit Test',
+        type_line: 'Instant',
+        oracle_text: 'Target creature you control gains indestructible until end of turn.'
+    };
+    const singleTargetShieldEffects = annotateEffectRepeatability(
+        singleTargetShieldCard,
+        parseMTGEffect(singleTargetShieldCard.oracle_text),
+        singleTargetShieldCard.oracle_text
+    );
+    const singleTargetShieldProfile = inferStrategicRoleProfile(singleTargetShieldCard, singleTargetShieldEffects, '');
+    const singleTargetShieldEvidence = singleTargetShieldProfile.find(role => role.role === 'protection')?.evidence || null;
+    const protectionTriggerOnlyCard = {
+        name: 'Protection Trigger Unit Test',
+        type_line: 'Enchantment',
+        oracle_text: 'Whenever a creature you control gains hexproof, draw a card.'
+    };
+    const protectionTriggerOnlyEffects = annotateEffectRepeatability(
+        protectionTriggerOnlyCard,
+        parseMTGEffect(protectionTriggerOnlyCard.oracle_text),
+        protectionTriggerOnlyCard.oracle_text
+    );
+    const protectionTriggerOnlyProfile = inferStrategicRoleProfile(protectionTriggerOnlyCard, protectionTriggerOnlyEffects, '');
+    measurementChecks.push({
+        id: 'single-card-protection-is-scoped-and-trigger-mentions-do-not-create-it',
+        pass: singleTargetShieldEvidence?.protectionScopes?.includes('single') === true &&
+            singleTargetShieldEvidence?.protectionTargets?.includes('creature') === true &&
+            singleTargetShieldEvidence?.protectionScopes?.includes('board') !== true &&
+            singleTargetShieldEvidence?.protectionMethods?.includes('indestructible') === true &&
+            !protectionTriggerOnlyProfile.some(role => role.role === 'protection')
+        ,
+        observed: {
+            singleTargetEvidence: singleTargetShieldEvidence,
+            triggerOnlyRoles: protectionTriggerOnlyProfile.map(role => role.role)
+        }
+    });
+
+    // The labels are the benchmark's intended distinction: positive pairs should have a
+    // stronger same-role signal than the negative controls within every manually labeled family.
+    const minimumPositiveRoleMeans = {
+        'mana-acceleration': 0.60,
+        'repeatable-card-advantage': 0.75,
+        'token-production': 0.60,
+        'sacrifice-outlet': 0.70,
+        'library-tutoring': 0.58,
+        'protection': 0.58,
+        'spell-cost-reduction': 0.62
+    };
+    const rolePairLabelSeparation = Object.entries(rolePairSummary).map(([role, summary]) => {
+        const rows = rolePairResults.filter(pair => pair.role === role);
+        const positives = rows.filter(pair => pair.label === 'same-role');
+        const negatives = rows.filter(pair => pair.label === 'not-same-role');
+        const minimumPositiveMean = minimumPositiveRoleMeans[role] ?? 0.55;
+        const minimumPositiveScore = positives.length ? Math.min(...positives.map(pair => Number(pair.strategicRoleScore || 0))) : 0;
+        const maximumNegativeScore = negatives.length ? Math.max(...negatives.map(pair => Number(pair.strategicRoleScore || 0))) : 1;
+        return {
+            role,
+            positiveCount: positives.length,
+            negativeCount: negatives.length,
+            positiveMean: summary.sameRoleMeanScore,
+            negativeMean: summary.notSameRoleMeanScore,
+            minimumPositiveScore: round(minimumPositiveScore),
+            maximumNegativeScore: round(maximumNegativeScore),
+            minimumPositiveMean,
+            pass: positives.length >= 2 && negatives.length >= 2 &&
+                minimumPositiveScore > maximumNegativeScore &&
+                Number(summary.sameRoleMeanScore) >= minimumPositiveMean
+        };
+    });
+    measurementChecks.push({
+        id: 'labeled-role-matches-clear-minimum-score-and-outscore-negative-controls-in-every-family',
+        pass: rolePairLabelSeparation.length === new Set(rolePairResults.map(pair => pair.role)).size &&
+            rolePairLabelSeparation.every(check => check.pass),
+        observed: rolePairLabelSeparation
+    });
+
+    // Held-out role unit checks consume Agent 2's fixture labels rather than restating
+    // candidate identities or labels here. Positive pairs must strictly beat every negative.
+    const heldOutRoleFamilies = ['library-tutoring', 'protection', 'spell-cost-reduction'];
+    const heldOutRoleProfiles = new Map(cardProfiles.map(profile => [profile.id, profile]));
+    const findRoleEvidence = (cardId, role) =>
+        heldOutRoleProfiles.get(cardId)?.inferredRoles?.find(item => item.role === role) || null;
+    const heldOutRoleCards = (benchmark.rolePairs || []).filter(pair => heldOutRoleFamilies.includes(pair.role));
+    const heldOutProfileChecks = heldOutRoleCards.map(pair => {
+        const expectedRole = pair.role === 'library-tutoring' ? 'tutor' :
+            (pair.role === 'protection' ? 'protection' : 'spell_cost_reduction');
+        const source = findRoleEvidence(pair.sourceCardId, expectedRole);
+        const candidate = findRoleEvidence(pair.candidateCardId, expectedRole);
+        return {
+            id: pair.id,
+            label: pair.label,
+            sourceHasRole: Boolean(source),
+            candidateHasRole: Boolean(candidate),
+            sourceEvidence: source?.evidence || null,
+            candidateEvidence: candidate?.evidence || null
+        };
+    });
+    const heldOutTutorPositiveEvidence = heldOutRoleCards
+        .filter(pair => pair.role === 'library-tutoring' && pair.label === 'same-role')
+        .every(pair => {
+            const role = findRoleEvidence(pair.candidateCardId, 'tutor');
+            return Boolean(role?.evidence?.searchScopes?.length && role?.evidence?.searchDestinations?.length);
+        });
+    const heldOutProtectionPositiveEvidence = heldOutRoleCards
+        .filter(pair => pair.role === 'protection' && pair.label === 'same-role')
+        .every(pair => {
+            const role = findRoleEvidence(pair.candidateCardId, 'protection');
+            return Boolean(role?.evidence?.protectionMethods?.length &&
+                role?.evidence?.protectionScopes?.some(scope => scope === 'board' || scope === 'single'));
+        });
+    const heldOutCostReductionPositiveEvidence = heldOutRoleCards
+        .filter(pair => pair.role === 'spell-cost-reduction' && pair.label === 'same-role')
+        .every(pair => {
+            const role = findRoleEvidence(pair.candidateCardId, 'spell_cost_reduction');
+            return Boolean(role?.evidence?.costReductionScopes?.length &&
+                role?.evidence?.costReductionAmounts?.length &&
+                role?.evidence?.costReductionPayments?.length);
+        });
+    const heldOutNegativeProfilesClean = heldOutRoleCards
+        .filter(pair => pair.label === 'not-same-role')
+        .every(pair => {
+            const role = pair.role === 'library-tutoring' ? 'tutor' :
+                (pair.role === 'protection' ? 'protection' : 'spell_cost_reduction');
+            return !findRoleEvidence(pair.candidateCardId, role);
+        });
+    measurementChecks.push({
+        id: 'held-out-tutoring-protection-and-cost-reduction-profiles-retain-specific-evidence',
+        pass: heldOutRoleCards.length === 18 &&
+            heldOutRoleCards.filter(pair => pair.role === 'library-tutoring' && pair.label === 'same-role').length === 3 &&
+            heldOutRoleCards.filter(pair => pair.role === 'library-tutoring' && pair.label === 'not-same-role').length === 3 &&
+            heldOutRoleCards.filter(pair => pair.role === 'protection' && pair.label === 'same-role').length === 3 &&
+            heldOutRoleCards.filter(pair => pair.role === 'protection' && pair.label === 'not-same-role').length === 3 &&
+            heldOutRoleCards.filter(pair => pair.role === 'spell-cost-reduction' && pair.label === 'same-role').length === 3 &&
+            heldOutRoleCards.filter(pair => pair.role === 'spell-cost-reduction' && pair.label === 'not-same-role').length === 3 &&
+            heldOutTutorPositiveEvidence &&
+            heldOutProtectionPositiveEvidence &&
+            heldOutCostReductionPositiveEvidence &&
+            heldOutNegativeProfilesClean,
+        observed: {
+            pairCount: heldOutRoleCards.length,
+            tutorPositiveEvidence: heldOutTutorPositiveEvidence,
+            protectionPositiveEvidence: heldOutProtectionPositiveEvidence,
+            costReductionPositiveEvidence: heldOutCostReductionPositiveEvidence,
+            hardNegativeProfilesClean: heldOutNegativeProfilesClean,
+            cases: heldOutProfileChecks
+        }
+    });
+
+    // Rhystic Study and Beast Whisperer both acquire cards from spell-cast triggers. Alhammarret's
+    // Archive shares the broad card-advantage job but changes draw replacement/magnitude instead;
+    // it must remain a useful role alternative without tying the closer trigger-engine match.
+    const cardAdvantageScenario = caseResults.find(test => test.id === 'card-advantage-engine');
+    const beastWhispererMatch = cardAdvantageScenario?.candidates.find(candidate =>
+        candidate.card?.toLowerCase() === 'beast whisperer'
+    );
+    const alhammarretsArchiveMatch = cardAdvantageScenario?.candidates.find(candidate =>
+        candidate.card?.toLowerCase() === "alhammarret's archive"
+    );
+    const beastRoleScore = Number(beastWhispererMatch?.scores?.strategicRole);
+    const archiveRoleScore = Number(alhammarretsArchiveMatch?.scores?.strategicRole);
+    measurementChecks.push({
+        id: 'same-mechanic-card-draw-trigger-outranks-static-card-draw-replacement-role-alternative',
+        pass: Number.isFinite(beastRoleScore) && Number.isFinite(archiveRoleScore) &&
+            beastRoleScore > archiveRoleScore + 0.01 && archiveRoleScore >= 0.75,
+        observed: {
+            beastWhispererStrategicRole: Number.isFinite(beastRoleScore) ? round(beastRoleScore) : null,
+            alhammarretsArchiveStrategicRole: Number.isFinite(archiveRoleScore) ? round(archiveRoleScore) : null
+        }
+    });
+
+    // Alternative methods can serve the same deck job even when one is repeatable and the
+    // other is a one-shot ramp/token spell. Keep the distinction measurable, but give these
+    // curated role alternatives a partial cadence match; hard negatives must remain at zero.
+    const getRolePairScore = id => Number(rolePairResults.find(pair => pair.id === id)?.strategicRoleScore ?? 0);
+    const roleMethodManaDorkScenario = caseResults.find(test => test.id === 'mana-dork');
+    const wildGrowthRoleScore = Number(roleMethodManaDorkScenario?.candidates.find(candidate =>
+        candidate.cardId === 'wild-growth'
+    )?.scores?.strategicRole ?? 0);
+    const cultivateRolePairScore = getRolePairScore('mana-acceleration-llanowar-cultivate');
+    const spawningPitRaiseAlarmScore = getRolePairScore('token-production-spawning-pit-raise-alarm');
+    const parallelLivesRaiseAlarmScore = getRolePairScore('token-production-parallel-lives-raise-alarm');
+    const spawningPitParallelLivesScore = getRolePairScore('token-production-spawning-pit-parallel-lives');
+    const hardNegativeRoleScores = rolePairResults
+        .filter(pair => pair.label === 'not-same-role')
+        .map(pair => Number(pair.strategicRoleScore || 0));
+    measurementChecks.push({
+        id: 'alternative-method-role-matches-improve-without-inflating-hard-negatives',
+        pass: wildGrowthRoleScore >= 0.65 &&
+            cultivateRolePairScore >= 0.67 &&
+            spawningPitRaiseAlarmScore >= 0.70 &&
+            parallelLivesRaiseAlarmScore >= 0.69 &&
+            spawningPitParallelLivesScore > spawningPitRaiseAlarmScore &&
+            spawningPitRaiseAlarmScore < 0.85 &&
+            hardNegativeRoleScores.length >= 8 &&
+            hardNegativeRoleScores.every(score => score === 0),
+        observed: {
+            wildGrowthRoleScore: round(wildGrowthRoleScore),
+            cultivateRolePairScore: round(cultivateRolePairScore),
+            spawningPitRaiseAlarmScore: round(spawningPitRaiseAlarmScore),
+            parallelLivesRaiseAlarmScore: round(parallelLivesRaiseAlarmScore),
+            spawningPitParallelLivesScore: round(spawningPitParallelLivesScore),
+            hardNegativeCount: hardNegativeRoleScores.length,
+            hardNegativeMaximum: round(Math.max(0, ...hardNegativeRoleScores))
+        }
+    });
+
+    // Prevent evidence-aware tuning for one measured family from leaking into other role families.
+    // With no fingerprint evidence, this unbenchmarked same-role pair should retain the original
+    // strength + anchor formula even though all structured evidence fields match perfectly.
+    const unbenchmarkedRole = {
+        role: 'tribal_anthem',
+        group: 'tribal_anthem',
+        score: 0.80,
+        anchors: ['tribe-specific anthem'],
+        evidence: {
+            actions: ['tribal_anthem'], resources: ['creatures'], timing: [],
+            repeatability: [], costs: [], restrictions: []
+        }
+    };
+    const unbenchmarkedRoleScore = calculateStrategicRoleScore(
+        [unbenchmarkedRole], [{ ...unbenchmarkedRole, evidence: { ...unbenchmarkedRole.evidence } }]
+    );
+    const unbenchmarkedExpectedScore = 0.15 + (0.30 * 0.80) + 0.10;
+    measurementChecks.push({
+        id: 'structured-role-evidence-does-not-change-unbenchmarked-role-families',
+        pass: Math.abs(unbenchmarkedRoleScore - unbenchmarkedExpectedScore) < 0.000001,
+        observed: { actual: round(unbenchmarkedRoleScore), expected: round(unbenchmarkedExpectedScore) }
+    });
+
+    // Llanowar Elves and Wild Growth should share the mana-acceleration deck job while retaining
+    // clearly different mechanical profiles. Soul Warden is the same-stat creature decoy.
+    const manaDorkScenario = caseResults.find(test => test.id === 'mana-dork');
+    const wildGrowthAnalogue = manaDorkScenario?.candidates.find(candidate => candidate.cardId === 'wild-growth');
+    measurementChecks.push({
+        id: 'strategic-role-lifts-cross-mechanic-mana-analogue-without-inflating-mechanical-score',
+        pass: Number(wildGrowthAnalogue?.scores?.strategicRole) >= 0.60 &&
+            Number(wildGrowthAnalogue?.scores?.mechanical) < 0.40 &&
+            Number(wildGrowthAnalogue?.scores?.strategicRole) - Number(wildGrowthAnalogue?.scores?.mechanical) >= 0.20 &&
+            statDecoy?.scores?.creatureStats === 1 &&
+            Number(statDecoy?.scores?.strategicRole || 0) === 0,
+        observed: {
+            wildGrowthStrategicRole: wildGrowthAnalogue?.scores?.strategicRole ?? null,
+            wildGrowthMechanical: wildGrowthAnalogue?.scores?.mechanical ?? null,
+            soulWardenStrategicRole: statDecoy?.scores?.strategicRole ?? null,
+            soulWardenCreatureStats: statDecoy?.scores?.creatureStats ?? null
+        }
+    });
+
+    const removalRoleCase = caseResults.find(test => test.id === 'creature-removal');
+    const removalRoleScoreFor = name => Number(removalRoleCase?.candidates.find(candidate =>
+        String(candidate.card || '').toLowerCase() === name
+    )?.scores?.strategicRole ?? 0);
+    const pathToExileRoleScore = removalRoleScoreFor('path to exile');
+    const goForTheThroatRoleScore = removalRoleScoreFor('go for the throat');
+    const counterspellRemovalRoleScore = removalRoleScoreFor('counterspell');
+    measurementChecks.push({
+        id: 'targeted-removal-role-evidence-rejects-stack-interaction',
+        pass: pathToExileRoleScore > goForTheThroatRoleScore &&
+            goForTheThroatRoleScore > counterspellRemovalRoleScore &&
+            counterspellRemovalRoleScore === 0,
+        observed: { pathToExile: round(pathToExileRoleScore), goForTheThroat: round(goForTheThroatRoleScore),
+            counterspell: round(counterspellRemovalRoleScore) }
+    });
+
+    const recursionRoleCase = caseResults.find(test => test.id === 'graveyard-recursion');
+    const recursionRoleScoreFor = name => Number(recursionRoleCase?.candidates.find(candidate =>
+        String(candidate.card || '').toLowerCase() === name
+    )?.scores?.strategicRole ?? 0);
+    const animateDeadRoleScore = recursionRoleScoreFor('animate dead');
+    const eternalWitnessRoleScore = recursionRoleScoreFor('eternal witness');
+    measurementChecks.push({
+        id: 'graveyard-role-evidence-prefers-battlefield-reanimation-to-hand-recursion',
+        pass: animateDeadRoleScore > eternalWitnessRoleScore + 0.05,
+        observed: { animateDead: round(animateDeadRoleScore), eternalWitness: round(eternalWitnessRoleScore),
+            margin: round(animateDeadRoleScore - eternalWitnessRoleScore) }
+    });
+
+    const incorrectlyRankedZeroEvidence = caseResults.flatMap(test => test.candidates.flatMap(candidate =>
+        channels.filter(channel => candidate.scores[channel] != null &&
+            Number(candidate.scores[channel]) <= 0 && candidate.ranks[channel] != null)
+            .map(channel => ({ scenario: test.id, card: candidate.card, channel, rank: candidate.ranks[channel] }))
+    ));
+    measurementChecks.push({
+        id: 'zero-score-channels-are-unranked',
+        pass: incorrectlyRankedZeroEvidence.length === 0,
+        failures: incorrectlyRankedZeroEvidence
+    });
+
+    // Score the independent card-selection fixture with the production role profile.
+    // The development and held-out splits stay separate, and every case requires strict positive
+    // versus hard-negative separation. The stored evidence makes each selection match explainable.
+    const cardSelectionEvaluation = (() => {
+        if (!cardSelectionBenchmark || !Array.isArray(cardSelectionBenchmark.cards) ||
+            !Array.isArray(cardSelectionBenchmark.cases)) return null;
+        const selectionCardsById = new Map(cardSelectionBenchmark.cards.map(card => [String(card.id || ''), card]));
+        const profileCache = new Map();
+        const getSelectionProfile = cardId => {
+            const key = String(cardId || '');
+            if (profileCache.has(key)) return profileCache.get(key);
+            const sourceCard = selectionCardsById.get(key);
+            if (!sourceCard) throw new Error('Card-selection fixture is missing card ' + key);
+            const card = {
+                ...sourceCard,
+                type_line: sourceCard.type_line || sourceCard.typeLine || '',
+                oracle_text: sourceCard.oracle_text || sourceCard.oracleText || ''
+            };
+            const effects = annotateEffectRepeatability(card, parseMTGEffect(card.oracle_text || ''), card.oracle_text || '');
+            const roleProfile = inferStrategicRoleProfile(card, effects, '');
+            const selectionRoles = roleProfile.filter(role => role.role === 'card_selection');
+            const fingerprint = buildStrategicRoleFingerprint(card, effects, roleProfile);
+            const result = {
+                card,
+                roleProfile: selectionRoles,
+                fingerprint: fingerprint?.role === 'card_selection' ? fingerprint : null
+            };
+            profileCache.set(key, result);
+            return result;
+        };
+        const selectionFailures = [];
+        const caseResults = [];
+        for (const item of cardSelectionBenchmark.cases) {
+            try {
+                const source = getSelectionProfile(item.sourceCardId);
+                const candidates = (item.candidates || []).map(candidate => {
+                    const profile = getSelectionProfile(candidate.cardId);
+                    const score = calculateStrategicRoleScore(
+                        source.roleProfile, profile.roleProfile, source.fingerprint, profile.fingerprint
+                    );
+                    return {
+                        cardId: candidate.cardId,
+                        card: profile.card.name,
+                        label: candidate.label,
+                        negativeKind: candidate.negativeKind || null,
+                        expectedRank: candidate.expectedRank ?? null,
+                        rationale: candidate.rationale || '',
+                        score: round(score),
+                        roles: profile.roleProfile.map(role => ({
+                            role: role.role, group: role.group, score: round(role.score),
+                            anchors: role.anchors || [], evidence: role.evidence || null
+                        }))
+                    };
+                });
+                const positive = candidates.filter(candidate => candidate.label === 'card-selection');
+                const negative = candidates.filter(candidate => candidate.label === 'hard-negative');
+                const comparisons = positive.flatMap(positiveCandidate => negative.map(negativeCandidate => {
+                    const positiveScore = Number(positiveCandidate.score || 0);
+                    const negativeScore = Number(negativeCandidate.score || 0);
+                    return {
+                        positiveCardId: positiveCandidate.cardId,
+                        negativeCardId: negativeCandidate.cardId,
+                        positiveScore: positiveCandidate.score,
+                        negativeScore: negativeCandidate.score,
+                        outcome: positiveScore > negativeScore ? 1 : positiveScore === negativeScore ? 0.5 : 0
+                    };
+                }));
+                const minimumPositive = positive.length ? Math.min(...positive.map(candidate => Number(candidate.score || 0))) : null;
+                const maximumNegative = negative.length ? Math.max(...negative.map(candidate => Number(candidate.score || 0))) : null;
+                const ranked = candidates.slice().sort((a, b) => Number(b.score || 0) - Number(a.score || 0));
+                const pairwiseAccuracy = comparisons.length
+                    ? round(comparisons.reduce((sum, comparison) => sum + comparison.outcome, 0) / comparisons.length)
+                    : null;
+                const strictSeparation = positive.length === 3 && negative.length === 3 &&
+                    Number.isFinite(minimumPositive) && Number.isFinite(maximumNegative) &&
+                    minimumPositive > maximumNegative;
+                caseResults.push({
+                    id: item.id,
+                    split: item.split,
+                    sourceCardId: item.sourceCardId,
+                    sourceCard: source.card.name,
+                    selectionMethod: item.selectionMethod || null,
+                    rationale: item.rationale || '',
+                    positiveCount: positive.length,
+                    hardNegativeCount: negative.length,
+                    positiveMeanScore: positive.length ? round(positive.reduce((sum, candidate) => sum + Number(candidate.score || 0), 0) / positive.length) : null,
+                    hardNegativeMeanScore: negative.length ? round(negative.reduce((sum, candidate) => sum + Number(candidate.score || 0), 0) / negative.length) : null,
+                    minimumPositiveScore: minimumPositive === null ? null : round(minimumPositive),
+                    maximumHardNegativeScore: maximumNegative === null ? null : round(maximumNegative),
+                    pairwiseAccuracy,
+                    strictSeparation,
+                    positiveCandidatesRankAboveAllNegatives: strictSeparation &&
+                        ranked.slice(0, 3).every(candidate => candidate.label === 'card-selection'),
+                    candidates,
+                    pairwiseComparisons: comparisons
+                });
+            } catch (error) {
+                selectionFailures.push({ id: item?.id || 'unknown-selection-case', error: error?.message || String(error) });
+            }
+        }
+        const splitSummary = {};
+        for (const split of ['development', 'held-out']) {
+            const rows = caseResults.filter(item => item.split === split);
+            const comparisons = rows.flatMap(item => item.pairwiseComparisons || []);
+            splitSummary[split] = {
+                caseCount: rows.length,
+                candidatePairCount: rows.reduce((sum, item) => sum + item.positiveCount + item.hardNegativeCount, 0),
+                positiveCount: rows.reduce((sum, item) => sum + item.positiveCount, 0),
+                hardNegativeCount: rows.reduce((sum, item) => sum + item.hardNegativeCount, 0),
+                pairwiseAccuracy: comparisons.length
+                    ? round(comparisons.reduce((sum, comparison) => sum + comparison.outcome, 0) / comparisons.length)
+                    : null,
+                strictSeparationCaseCount: rows.filter(item => item.strictSeparation).length
+            };
+        }
+        const pass = caseResults.length === cardSelectionBenchmark.cases.length &&
+            selectionFailures.length === 0 &&
+            caseResults.length === 4 &&
+            caseResults.every(item => item.strictSeparation && item.positiveCandidatesRankAboveAllNegatives) &&
+            splitSummary.development.caseCount === 2 &&
+            splitSummary['held-out'].caseCount === 2 &&
+            splitSummary.development.positiveCount === 6 &&
+            splitSummary.development.hardNegativeCount === 6 &&
+            splitSummary['held-out'].positiveCount === 6 &&
+            splitSummary['held-out'].hardNegativeCount === 6;
+        return {
+            schema: 'manasearch-card-selection-evaluation-v1',
+            pass,
+            caseCount: caseResults.length,
+            candidatePairCount: caseResults.reduce((sum, item) => sum + item.positiveCount + item.hardNegativeCount, 0),
+            splitSummary,
+            caseResults,
+            failures: selectionFailures
+        };
+    })();
+    if (cardSelectionBenchmark) {
+        measurementChecks.push({
+            id: 'card-selection-positive-matches-strictly-beat-raw-draw-mill-and-graveyard-recursion',
+            pass: cardSelectionEvaluation?.pass === true,
+            observed: cardSelectionEvaluation ? {
+                pass: cardSelectionEvaluation.pass,
+                splitSummary: cardSelectionEvaluation.splitSummary,
+                cases: cardSelectionEvaluation.caseResults.map(item => ({
+                    id: item.id, split: item.split,
+                    minimumPositiveScore: item.minimumPositiveScore,
+                    maximumHardNegativeScore: item.maximumHardNegativeScore,
+                    pairwiseAccuracy: item.pairwiseAccuracy,
+                    strictSeparation: item.strictSeparation
+                })),
+                failures: cardSelectionEvaluation.failures
+            } : { error: 'Card-selection benchmark input was not provided.' }
+        });
+    }
+
+    const expectedCandidates = scenarios.length * labels.length;
+    const measuredCandidates = caseResults.reduce((sum, test) => sum + test.candidates.length, 0);
+    const expectedRolePairs = Array.isArray(benchmark.rolePairs) ? benchmark.rolePairs.length : 0;
+    const pass = scenarios.length > 0 && failures.length === 0 &&
+        rolePairResults.length === expectedRolePairs &&
+        measuredCandidates === expectedCandidates &&
+        labels.every(label => labelCounts[label] > 0) &&
+        measurementChecks.every(check => check.pass) &&
+        (!cardSelectionBenchmark || cardSelectionEvaluation?.pass === true) &&
+        caseResults.every(test => test.candidates.length === labels.length &&
+            labels.every(label => test.candidates.filter(row => row.label === label).length === 1));
+    const report = {
+        schema: 'manasearch-scoring-baseline-v2',
+        pass,
+        scenarioCount: caseResults.length,
+        candidateCount: measuredCandidates,
+        rolePairCount: rolePairResults.length,
+        labels,
+        channels,
+        labelCounts,
+        intentSummary,
+        measurementChecks,
+        summaryByLabel,
+        rolePairSummary,
+        rolePairResults,
+        cardSelectionBenchmark: cardSelectionEvaluation,
+        cardProfiles,
+        scenarioResults: caseResults,
+        failures
+    };
+    if (log) {
+        console.groupCollapsed('[ManaSearch] Balanced scoring baseline: ' + report.candidateCount + ' candidates across ' + report.scenarioCount + ' scenarios');
+        console.log('Label counts:', report.labelCounts);
+        console.log('By label:', report.summaryByLabel);
+        console.log('By intent:', report.intentSummary);
+        console.log('Strategic-role pair results:', report.rolePairSummary);
+        if (report.cardSelectionBenchmark) console.log('Card-selection split results:', report.cardSelectionBenchmark.splitSummary);
+        console.groupEnd();
+    }
+    return report;
+}
+try { window.runManaSearchScoringBaselineSuite = runManaSearchScoringBaselineSuite; } catch (_) {}
 
 // No-argument browser-console entry point for the offline, real-card benchmark. The fixture is
 // deployed as a static JSON file alongside ManaSearch, so this runs entirely in the visitor's
@@ -26154,12 +28941,24 @@ async function scoreCardBatch({
 
     const sourceText = sourceCard.oracle_text || (sourceCard.card_faces ? sourceCard.card_faces.map(f => f.oracle_text).join(' ') : '');
     const highlightProfiles = hasEffectHighlight ? buildHighlightIntentProfiles(effectHighlights, sourceCard, sourceText) : [];
+    // A real Exact/Flexible effect selection narrows the comparison to those required source
+    // mechanics. Unselected candidate abilities are not missing matches; they remain visible to
+    // other channels but do not reduce mechanical coverage for the highlighted request.
+    const sourceFocusedComparison = highlightProfiles.some(profile =>
+        profile?.mode !== 'context' && profile?.mode !== 'avoid' &&
+        ((profile?.recognizedEffects?.length || 0) > 0 || (profile?.parsedEffects?.length || 0) > 0)
+    );
     const sourceTextToParse = (hasEffectHighlight && targetText) ? (buildHighlightScoringText(effectHighlights, sourceText) || sourceText) : sourceText;
+    const focusedHighlightEffects = highlightProfiles
+        .filter(profile => profile?.mode !== 'context' && profile?.mode !== 'avoid')
+        .flatMap(profile => Array.isArray(profile?.recognizedEffects) ? profile.recognizedEffects : []);
     const parsedSourceCard = Array.isArray(sourceParsedEffectsOverride) && sourceParsedEffectsOverride.length > 0
         ? sourceParsedEffectsOverride
-        : (sourceTextToParse === (sourceCard.oracle_text || (sourceCard.card_faces ? sourceCard.card_faces.map(f => f.oracle_text).join(' ') : ''))
-            ? getCachedParsedEffects(sourceCard, sourceTextToParse)
-            : parseMTGEffect(sourceTextToParse, sourceCard));
+        : (sourceFocusedComparison && focusedHighlightEffects.length
+            ? focusedHighlightEffects.slice()
+            : (sourceTextToParse === (sourceCard.oracle_text || (sourceCard.card_faces ? sourceCard.card_faces.map(f => f.oracle_text).join(' ') : ''))
+                ? getCachedParsedEffects(sourceCard, sourceTextToParse)
+                : parseMTGEffect(sourceTextToParse, sourceCard)));
     annotateEffectRepeatability(sourceCard, parsedSourceCard, sourceTextToParse);
     const sourceMechanicProfile = getCachedMechanicalProfile(sourceCard, sourceTextToParse, parsedSourceCard);
     const sourceMechanicalGraph = getCachedMechanicalEffectGraph(sourceCard, sourceTextToParse, parsedSourceCard);
@@ -26175,10 +28974,16 @@ async function scoreCardBatch({
     // generic gives an unreliable mechanicalScore, so that score shouldn't get full authority
     // in the final ranking (project spec ranking A: confidence-aware mechanical weighting).
     const sourceParseConfidence = calculateParseConfidence(parsedSourceCard);
-    const sourceRoleProfile = inferStrategicRoleProfile(sourceCard, parsedSourceCard, targetText);
+    // Keep every source-side role signal on the same selected-effect target. Using the full card
+    // here lets an unrelated ability leak back into role semantics after mechanical/function
+    // evidence has correctly narrowed the source effects.
+    const sourceRoleCard = sourceFocusedComparison && targetText
+        ? { ...sourceCard, oracle_text: String(targetText) }
+        : sourceCard;
+    const sourceRoleProfile = inferStrategicRoleProfile(sourceRoleCard, parsedSourceCard, targetText);
     const sourceRoleText = strategicRoleToText(sourceRoleProfile);
-    const sourceRoleFingerprint = buildStrategicRoleFingerprint(sourceCard, parsedSourceCard, sourceRoleProfile);
-    const rankingIntent = inferRankingIntent(sourceCard, parsedSourceCard, targetText, sourceRoleProfile, activeHighlights);
+    const sourceRoleFingerprint = buildStrategicRoleFingerprint(sourceRoleCard, parsedSourceCard, sourceRoleProfile);
+    const rankingIntent = inferRankingIntent(sourceRoleCard, parsedSourceCard, targetText, sourceRoleProfile, activeHighlights);
     sourceCard._strategicRoleFingerprint = sourceRoleFingerprint;
     sourceCard._rankingIntent = rankingIntent;
     // Field-level confidence gives a far better read on whether the structural parse is actually
@@ -26189,8 +28994,12 @@ async function scoreCardBatch({
     // highlights). Its effects and own-text role are invariant across all candidates in this batch.
     // Compute them once so a 3,000-card candidate pool does not reparse/reclassify the source 3,000
     // times. The separate parsedSourceCard above remains unchanged for highlight-aware mechanics.
-    const sourceSynergyText = strategicRoleCardText(sourceCard);
-    const sourceSynergyEffects = getCachedParsedEffects(sourceCard, sourceSynergyText);
+    const sourceSynergyText = sourceFocusedComparison && targetText
+        ? String(targetText)
+        : strategicRoleCardText(sourceCard);
+    const sourceSynergyEffects = sourceFocusedComparison
+        ? parsedSourceCard
+        : getCachedParsedEffects(sourceCard, sourceSynergyText);
     const sourceSynergySignals = {
         colorIdentitySet: new Set(sourceCard.color_identity || []),
         keywordSet: new Set((sourceCard.keywords || []).map(normalizeMechanicToken).filter(Boolean)),
@@ -26205,7 +29014,9 @@ async function scoreCardBatch({
     // extra-turn goal) from inheriting the original card-draw cadence penalty.
     const sourceCadenceEffects = hasEffectHighlight && !relatedIntentProfile ? parsedSourceCard : sourceSynergyEffects;
     const sourceAcquisitionCadence = getDirectCardAcquisitionCadence(sourceCard, sourceCadenceEffects);
-    const sourceSynergyRoleProfile = inferStrategicRoleProfile(sourceCard, sourceSynergyEffects, '');
+    const sourceSynergyRoleProfile = sourceFocusedComparison
+        ? sourceRoleProfile
+        : inferStrategicRoleProfile(sourceCard, sourceSynergyEffects, '');
 
     // Category previously rebuilt these source-side profiles for every candidate using full source
     // Oracle text paired with parsedSourceCard (which can be highlight-aware). Compute them once
@@ -26338,7 +29149,8 @@ async function scoreCardBatch({
                 parsedCandidateCard,
                 referenceMechanicProfiles[referenceIndex],
                 candidateMechanicProfile,
-                pairWorkspace
+                pairWorkspace,
+                { sourceFocused: sourceFocusedComparison }
             );
             const mechanical = mechanicalDetail.score;
             // calculateMechanicalSimilarityDetailed already compared these exact graph objects.
@@ -26348,7 +29160,10 @@ async function scoreCardBatch({
                 candidateMechanicalGraph
             );
             const graphAwareMechanical = Math.max(mechanical, graphDetail.score);
-            const coverage = calculateEffectCoverageProfile(referenceEffects, parsedCandidateCard, pairWorkspace);
+            const coverage = calculateEffectCoverageProfile(
+                referenceEffects, parsedCandidateCard, pairWorkspace,
+                { sourceFocused: sourceFocusedComparison }
+            );
             const functional = calculateFunctionalSimilarity(referenceEffects, parsedCandidateCard, mechanicalDetail);
             const quantity = calculateAggregateQuantitySimilarity(referenceEffects, parsedCandidateCard, coverage);
             if (!bestMechanical || graphAwareMechanical > bestMechanical.mechanical ||
@@ -28849,6 +31664,252 @@ function runManaSearchIntentRegressionSuite() {
         const flexible = buildSearchIntentPresentationModel(rhystic, manualHighlights);
         check('flexible-highlight-changes-match-guidance', flexible?.hasHighlight && flexible.highlightsView.some(h => h.mode === 'Flexible') && /Flexible highlights focus on matching mechanics even when wording differs/i.test(flexible.summary) && exact?.summary !== flexible?.summary && /Flexible spans allow the wording or numeric values to differ/i.test(flexible?.focusExplanation || ''), flexible?.summary || '');
 
+        // A bare mana-symbol selection must respect Exact vs Flexible. Flexible keeps the color
+        // request but treats the output amount as a soft preference; Exact still requires it.
+        const solRingMana = { name: 'Sol Ring', type_line: 'Artifact', oracle_text: '{T}: Add {C}{C}.' };
+        const manaVault = { name: 'Mana Vault', type_line: 'Artifact', oracle_text: '{T}: Add {C}{C}{C}.' };
+        const manaRing = { name: "Sisay's Ring", type_line: 'Artifact', oracle_text: '{T}: Add {C}{C}.' };
+        const manaText = '{C}{C}';
+        const manaStart = solRingMana.oracle_text.indexOf(manaText);
+        const makeManaHighlight = mode => ({
+            text: manaText, field: 'oracle', mode, origin: 'source',
+            start: manaStart, end: manaStart + manaText.length, attachedTo: null
+        });
+        const flexibleManaHighlight = makeManaHighlight('variable');
+        const exactManaHighlight = makeManaHighlight('exact');
+        const flexibleManaProfile = buildHighlightIntentProfiles([flexibleManaHighlight], solRingMana, solRingMana.oracle_text)[0];
+        const flexibleManaEffect = flexibleManaProfile?.recognizedEffects?.find(effect => effect?.action === 'add_mana');
+        const flexibleVaultAspect = highlightAspectEffectMatches({ text: manaText, mode: 'variable' }, manaVault, 'mana');
+        const exactVaultAspect = highlightAspectEffectMatches({ text: manaText, mode: 'exact' }, manaVault, 'mana');
+        const flexibleVaultScore = calculateHighlightIntentMatch(
+            [flexibleManaProfile], parseMTGEffect(manaVault.oracle_text), manaVault
+        );
+        const flexibleRingScore = calculateHighlightIntentMatch(
+            [flexibleManaProfile], parseMTGEffect(manaRing.oracle_text), manaRing
+        );
+        const exactManaProfile = buildHighlightIntentProfiles([exactManaHighlight], solRingMana, solRingMana.oracle_text)[0];
+        check('flexible-mana-highlight-does-not-create-an-exact-output-constraint',
+            flexibleManaProfile?.mode === 'variable' && flexibleManaEffect?.userAspects?.mana?.amount?.rule === 'any',
+            JSON.stringify({ mode: flexibleManaProfile?.mode, amountRule: flexibleManaEffect?.userAspects?.mana?.amount?.rule }));
+        check('flexible-mana-highlight-allows-different-output-amounts-with-soft-preference',
+            flexibleVaultAspect.applies && !flexibleVaultAspect.matches && flexibleVaultAspect.score > 0.75 &&
+            flexibleRingScore > flexibleVaultScore,
+            JSON.stringify({ flexibleVaultAspect, flexibleRingScore, flexibleVaultScore }));
+        check('exact-mana-highlight-still-requires-the-selected-output-amount',
+            exactManaProfile?.recognizedEffects?.find(effect => effect?.action === 'add_mana')?.userAspects?.mana?.amount?.rule === 'exact' &&
+            exactVaultAspect.applies && !exactVaultAspect.matches && exactVaultAspect.score <= 0.18,
+            JSON.stringify({ exactRule: exactManaProfile?.recognizedEffects?.find(effect => effect?.action === 'add_mana')?.userAspects?.mana?.amount?.rule, exactVaultAspect }));
+
+        // A selected effect should be compared against the candidate's matching abilities without
+        // treating its unselected printed abilities as failed source-effect coverage.
+        const solRingFocusEffects = parseMTGEffect(solRingMana.oracle_text, solRingMana);
+        // Use the full Oracle text here: the short Mana Vault fixture above is retained only for
+        // the Exact-vs-Flexible output-amount test, while this comparison must exercise unrelated
+        // untap and upkeep abilities that should not reduce a highlighted mana-ability match.
+        const manaVaultFullCard = {
+            name: 'Mana Vault', type_line: 'Artifact',
+            oracle_text: '{T}: Add {C}{C}{C}. Mana Vault doesn\'t untap during your untap step. At the beginning of your upkeep, you may pay {4}. If you do, untap Mana Vault. At the beginning of your draw step, if Mana Vault is tapped, it deals 1 damage to you.'
+        };
+        const manaVaultFocusEffects = parseMTGEffect(manaVaultFullCard.oracle_text, manaVaultFullCard);
+        const solRingFocusProfile = buildUniversalMechanicProfile(solRingMana, solRingMana.oracle_text, solRingFocusEffects.length ? solRingFocusEffects.slice(0, 1) : solRingFocusEffects);
+        const manaVaultFocusProfile = buildUniversalMechanicProfile(manaVaultFullCard, manaVaultFullCard.oracle_text, manaVaultFocusEffects);
+        const fullManaComparison = calculateMechanicalSimilarityDetailed(
+            solRingFocusEffects, manaVaultFocusEffects, solRingFocusProfile, manaVaultFocusProfile
+        );
+        const focusedManaComparison = calculateMechanicalSimilarityDetailed(
+            solRingFocusEffects, manaVaultFocusEffects, solRingFocusProfile, manaVaultFocusProfile,
+            null, { sourceFocused: true }
+        );
+        const fullManaCoverage = calculateEffectCoverageProfile(solRingFocusEffects, manaVaultFocusEffects);
+        const focusedManaCoverage = calculateEffectCoverageProfile(
+            solRingFocusEffects, manaVaultFocusEffects, null, { sourceFocused: true }
+        );
+        check('highlighted-mechanic-ranking-ignores-unselected-candidate-abilities',
+            focusedManaComparison.score > fullManaComparison.score + 0.06 &&
+            focusedManaComparison.graphDetail?.unfocusedCandidateCoverage < 0.30 &&
+            focusedManaComparison.graphDetail?.candidateCoverage >= focusedManaComparison.graphDetail?.sourceCoverage - 0.02 &&
+            focusedManaCoverage.balancedCoverage === focusedManaCoverage.sourceCoverage &&
+            focusedManaCoverage.balancedCoverage > fullManaCoverage.balancedCoverage &&
+            Number(focusedManaComparison.graphDetail?.featureVector?.keywordAnchorCoverage) + 1e-9 >=
+                Number(focusedManaComparison.graphDetail?.featureVector?.unfocusedKeywordAnchorCoverage) &&
+            Number(focusedManaComparison.graphDetail?.featureVector?.typeCoverage) + 1e-9 >=
+                Number(focusedManaComparison.graphDetail?.featureVector?.unfocusedTypeCoverage),
+            JSON.stringify({
+                fullScore: fullManaComparison.score,
+                focusedScore: focusedManaComparison.score,
+                unfocusedCandidateCoverage: focusedManaComparison.graphDetail?.unfocusedCandidateCoverage,
+                focusedCandidateCoverage: focusedManaComparison.graphDetail?.candidateCoverage,
+                graphSourceCoverage: focusedManaComparison.graphDetail?.sourceCoverage,
+                effectCoverageSourceCoverage: focusedManaCoverage.sourceCoverage,
+                focusedKeywordAnchorCoverage: focusedManaComparison.graphDetail?.featureVector?.keywordAnchorCoverage,
+                unfocusedKeywordAnchorCoverage: focusedManaComparison.graphDetail?.featureVector?.unfocusedKeywordAnchorCoverage,
+                focusedTypeCoverage: focusedManaComparison.graphDetail?.featureVector?.typeCoverage,
+                unfocusedTypeCoverage: focusedManaComparison.graphDetail?.featureVector?.unfocusedTypeCoverage,
+                fullBalancedCoverage: fullManaCoverage.balancedCoverage,
+                focusedBalancedCoverage: focusedManaCoverage.balancedCoverage
+            }));
+        const unrelatedManaEffects = parseMTGEffect('Destroy target creature.');
+        const unrelatedManaComparison = calculateMechanicalSimilarityDetailed(
+            solRingFocusEffects, unrelatedManaEffects, solRingFocusProfile,
+            buildUniversalMechanicProfile(null, 'Destroy target creature.', unrelatedManaEffects),
+            null, { sourceFocused: true }
+        );
+        check('source-focused-comparison-does-not-invent-unmatched-mechanical-evidence',
+            unrelatedManaComparison.score === 0,
+            JSON.stringify({ score: unrelatedManaComparison.score, breakdown: unrelatedManaComparison.graphDetail?.featureVector || null }));
+
+        const makeFastManaProfile = card => {
+            const effects = annotateEffectRepeatability(card, parseMTGEffect(card.oracle_text || '', card), card.oracle_text || '');
+            const roles = inferStrategicRoleProfile(card, effects, '').filter(role => role.role === 'fast_mana');
+            const fingerprint = buildStrategicRoleFingerprint(card, effects, roles);
+            return { roles, fingerprint, effects };
+        };
+        const fastManaSourceCard = {
+            name: 'Sol Ring', type_line: 'Artifact', mana_cost: '{1}', cmc: 1, mana_value: 1,
+            oracle_text: '{T}: Add {C}{C}.'
+        };
+        const fastManaVaultCard = {
+            name: 'Mana Vault', type_line: 'Artifact', mana_cost: '{1}', cmc: 1, mana_value: 1,
+            oracle_text: 'Mana Vault doesn\'t untap during your untap step.\n{T}: Add {C}{C}{C}.\nAt the beginning of your upkeep, you may pay {4}. If you do, untap Mana Vault.'
+        };
+        const fastManaGrimCard = {
+            name: 'Grim Monolith', type_line: 'Artifact', mana_cost: '{2}', cmc: 2, mana_value: 2,
+            oracle_text: 'Grim Monolith doesn\'t untap during your untap step.\n{T}: Add {C}{C}{C}.\n{4}: Untap Grim Monolith.'
+        };
+        const slowManaRockCard = {
+            name: 'Worn Powerstone', type_line: 'Artifact', mana_cost: '{3}', cmc: 3, mana_value: 3,
+            oracle_text: 'Worn Powerstone enters the battlefield tapped.\n{T}: Add {C}{C}.'
+        };
+        const fourManaRockCard = {
+            name: 'Ur-Golem\'s Eye', type_line: 'Artifact', mana_cost: '{4}', cmc: 4, mana_value: 4,
+            oracle_text: '{T}: Add {C}{C}.'
+        };
+        const delayedManaRockCard = {
+            name: 'Sol Talisman', type_line: 'Artifact', mana_cost: '', cmc: 0, mana_value: 0,
+            oracle_text: 'Suspend 3—{1}.\n{T}: Add {C}{C}.'
+        };
+        const fastManaSource = makeFastManaProfile(fastManaSourceCard);
+        const fastManaVault = makeFastManaProfile(fastManaVaultCard);
+        const fastManaGrim = makeFastManaProfile(fastManaGrimCard);
+        const slowManaRock = makeFastManaProfile(slowManaRockCard);
+        const fourManaRock = makeFastManaProfile(fourManaRockCard);
+        const delayedManaRock = makeFastManaProfile(delayedManaRockCard);
+        const fastManaRoleScore = candidate => calculateStrategicRoleScore(
+            fastManaSource.roles, candidate.roles, fastManaSource.fingerprint, candidate.fingerprint
+        );
+        const manaVaultRoleScore = fastManaRoleScore(fastManaVault);
+        const grimMonolithRoleScore = fastManaRoleScore(fastManaGrim);
+        const wornPowerstoneRoleScore = fastManaRoleScore(slowManaRock);
+        const urGolemsEyeRoleScore = fastManaRoleScore(fourManaRock);
+        const solTalismanRoleScore = fastManaRoleScore(delayedManaRock);
+        check('fast-mana-role-separates-early-burst-from-slower-mana-rocks',
+            fastManaSource.roles.length > 0 && fastManaVault.roles.length > 0 && fastManaGrim.roles.length > 0 &&
+            manaVaultRoleScore > wornPowerstoneRoleScore + 0.06 &&
+            grimMonolithRoleScore > wornPowerstoneRoleScore + 0.02 &&
+            manaVaultRoleScore > urGolemsEyeRoleScore + 0.04 &&
+            manaVaultRoleScore > solTalismanRoleScore + 0.06,
+            JSON.stringify({
+                manaVaultRoleScore, grimMonolithRoleScore, wornPowerstoneRoleScore,
+                urGolemsEyeRoleScore, solTalismanRoleScore,
+                fingerprints: {
+                    source: fastManaSource.fingerprint,
+                    manaVault: fastManaVault.fingerprint,
+                    wornPowerstone: slowManaRock.fingerprint,
+                    solTalisman: delayedManaRock.fingerprint
+                },
+                roleEvidence: {
+                    source: fastManaSource.roles[0]?.evidence,
+                    manaVault: fastManaVault.roles[0]?.evidence,
+                    wornPowerstone: slowManaRock.roles[0]?.evidence,
+                    solTalisman: delayedManaRock.roles[0]?.evidence
+                }
+            }));
+        check('fast-mana-role-records-entry-and-suspend-delays',
+            slowManaRock.fingerprint?.manaEntryTapped === true &&
+            delayedManaRock.fingerprint?.manaSuspendDelayTurns === 3 &&
+            fastManaSource.fingerprint?.manaEntryTapped === false &&
+            fastManaSource.fingerprint?.manaSuspendDelayTurns === 0,
+            JSON.stringify({
+                source: { enteredTapped: fastManaSource.fingerprint?.manaEntryTapped, suspend: fastManaSource.fingerprint?.manaSuspendDelayTurns },
+                worn: { enteredTapped: slowManaRock.fingerprint?.manaEntryTapped, suspend: slowManaRock.fingerprint?.manaSuspendDelayTurns },
+                talisman: { enteredTapped: delayedManaRock.fingerprint?.manaEntryTapped, suspend: delayedManaRock.fingerprint?.manaSuspendDelayTurns }
+            }));
+
+        // The label linter iterates test cases whose highlight profiles depend on the global
+        // currentSourceCard. It must not reuse a preceding test's source when checking Exact binds.
+        const lintSource = { name: 'Sol Ring', type_line: 'Artifact', oracle_text: '{T}: Add {C}{C}.' };
+        const lintCandidate = { name: 'Mana Vault', type_line: 'Artifact', oracle_text: '{T}: Add {C}{C}{C}.' };
+        const lintTest = {
+            id: 8801, source: 'Sol Ring',
+            highlights: [
+                { text: '{T}: Add', mode: 'exact' },
+                { text: '{C}{C}', mode: 'variable' }
+            ],
+            expected: ['Mana Vault'], constraints: { type: 'artifact' }
+        };
+        currentSourceCard = { name: 'Wrath of God', type_line: 'Sorcery', oracle_text: 'Destroy all creatures.' };
+        const sourceBeforeLabelLint = currentSourceCard;
+        const manaLintRows = lintBenchmarkExpectedLabels([lintTest], [lintSource, lintCandidate]);
+        check('benchmark-label-lint-uses-the-matching-test-source-for-exact-highlights',
+            !manaLintRows.some(row => row['Expected Card'] === 'Mana Vault'),
+            JSON.stringify(manaLintRows));
+        check('benchmark-label-lint-restores-previous-source-context',
+            currentSourceCard === sourceBeforeLabelLint,
+            currentSourceCard?.name || 'missing source');
+
+        const preferredLintOracle = 'If an effect would create one or more tokens under your control, it creates twice that many of those tokens instead.';
+        const preferredLintSource = {
+            name: 'Parallel Lives', type_line: 'Enchantment', rarity: 'rare',
+            color_identity: ['G'], legalities: { commander: 'legal' }, oracle_text: preferredLintOracle
+        };
+        const preferredLintCandidate = {
+            name: 'Doubling Season', type_line: 'Enchantment', rarity: 'mythic',
+            color_identity: ['G'], legalities: { commander: 'legal' }, oracle_text: preferredLintOracle
+        };
+        const preferredLintCase = {
+            id: 8802, source: 'Parallel Lives',
+            constraints: { type: 'enchantment', format: 'commander', rarity: 'rare', identity: 'g', extraOracle: 'tokens' },
+            preferredConstraints: ['rarity'],
+            highlights: [{ text: 'twice that many of those tokens', mode: 'exact' }],
+            expected: ['Doubling Season']
+        };
+        const preferredLintRows = lintBenchmarkExpectedLabels(
+            [preferredLintCase], [preferredLintSource, preferredLintCandidate]
+        );
+        check('benchmark-label-lint-keeps-preferred-constraints-soft',
+            !preferredLintRows.some(row => row['Expected Card'] === 'Doubling Season'),
+            JSON.stringify(preferredLintRows));
+
+        // A mixed Exact/Flexible group must retain the numeric ranking preference end-to-end.
+        // This exercises real Oracle parsing, highlight grouping, candidate effect assignment,
+        // and the production highlight scorer rather than only testing the quantity helper.
+        const quantitySourceOracle = 'Lightning Bolt deals 3 damage to any target.';
+        const quantitySourceCard = { name: 'Lightning Bolt', type_line: 'Instant', oracle_text: quantitySourceOracle };
+        const quantityHighlights = [
+            { text: 'deals', mode: 'exact' },
+            { text: '3 damage', mode: 'variable' },
+            { text: 'to any target', mode: 'exact' }
+        ].map(selection => {
+            const start = quantitySourceOracle.indexOf(selection.text);
+            return { ...selection, field: 'oracle', origin: 'benchmark', start, end: start + selection.text.length, attachedTo: null };
+        });
+        const quantityProfiles = buildHighlightIntentProfiles(quantityHighlights, quantitySourceCard, quantitySourceOracle);
+        const quantityProfile = quantityProfiles[0];
+        const quantitySourceEffect = quantityProfile?.recognizedEffects?.find(effect => effect?.action === 'damage');
+        const scoreQuantityCandidate = oracleText => calculateHighlightIntentMatch(
+            quantityProfiles, parseMTGEffect(oracleText), { name: 'Quantity candidate', oracle_text: oracleText }
+        );
+        const sameQuantityScore = scoreQuantityCandidate('Lightning Strike deals 3 damage to any target.');
+        const nearbyQuantityScore = scoreQuantityCandidate('Shock deals 2 damage to any target.');
+        const distantQuantityScore = scoreQuantityCandidate('Test Bolt deals 1 damage to any target.');
+        check('mixed-highlight-profile-retains-flexible-fixed-quantity',
+            quantityProfile?.mode === 'mixed' && quantityProfile.variableTexts?.includes('3 damage') &&
+            quantitySourceEffect?.quantityProfile?.kind === 'fixed' && quantitySourceEffect?.quantityProfile?.value === 3,
+            JSON.stringify({ mode: quantityProfile?.mode, variableTexts: quantityProfile?.variableTexts, quantity: quantitySourceEffect?.quantityProfile || null }));
+        check('mixed-highlight-ranking-prefers-nearer-damage-amounts',
+            sameQuantityScore > nearbyQuantityScore && nearbyQuantityScore > distantQuantityScore,
+            JSON.stringify({ sameQuantityScore, nearbyQuantityScore, distantQuantityScore }));
+
         // Selecting only the action phrase must keep its governing clause, so a card-draw
         // highlight on Rhystic Study still understands the native opponent-casts trigger.
         const selectedStart = rhystic.oracle_text.toLowerCase().indexOf('draw a card');
@@ -28903,7 +31964,30 @@ function runManaSearchIntentRegressionSuite() {
         const baselineBlend = blendHighlightIntentScore(0.50, 0.90, [], { hasHighlight: false, hasEffectHighlight: false });
         const selectedBlend = blendHighlightIntentScore(0.50, 0.90, [{ explicitUserIntent: true }], { hasHighlight: true, hasEffectHighlight: true });
         const editedBlend = blendHighlightIntentScore(0.50, 0.90, [{ explicitUserIntent: true, editedFromSource: true }], { hasHighlight: true, hasEffectHighlight: true });
-        check('highlight-score-is-blended-into-final-ranking-with-higher-edited-intent-priority', baselineBlend.weight === 0 && selectedBlend.weight === 0.30 && editedBlend.weight === 0.42 && editedBlend.score > selectedBlend.score && selectedBlend.score > baselineBlend.score, JSON.stringify({ baselineBlend, selectedBlend, editedBlend }));
+        check('highlight-score-is-blended-into-final-ranking-with-higher-edited-intent-priority', baselineBlend.weight === 0 && selectedBlend.weight === 0.65 && editedBlend.weight === 0.72 && editedBlend.score > selectedBlend.score && selectedBlend.score > baselineBlend.score, JSON.stringify({ baselineBlend, selectedBlend, editedBlend }));
+
+        // A selected outcome must become the ranking target even when its original Oracle clause
+        // contains a second, unrelated outcome. The full clause remains available as context, but
+        // that rider must not dilute selected-effect coverage or dominate retrieval text.
+        const focusClause = 'Whenever an opponent casts a spell, draw a card and create a Treasure token.';
+        const focusDrawStart = focusClause.indexOf('draw a card');
+        const focusDrawHighlight = { text: 'draw a card', field: 'oracle', mode: 'variable', origin: 'source', start: focusDrawStart, end: focusDrawStart + 'draw a card'.length, attachedTo: null };
+        const focusSourceCard = { name: 'Focused Draw Source', type_line: 'Enchantment', oracle_text: focusClause };
+        const focusProfile = buildHighlightIntentProfiles([focusDrawHighlight], focusSourceCard, focusClause)[0];
+        const focusedDrawCandidate = { name: 'Draw Match', oracle_text: 'Whenever an opponent casts a spell, draw a card. Create a Treasure token.' };
+        const unrelatedMechanicsCandidate = { name: 'Treasure and Scry', oracle_text: 'Whenever an opponent casts a spell, create a Treasure token. Scry 2.' };
+        const focusedDrawScore = calculateHighlightIntentMatch([focusProfile], parseMTGEffect(focusedDrawCandidate.oracle_text), focusedDrawCandidate);
+        const unrelatedMechanicsScore = calculateHighlightIntentMatch([focusProfile], parseMTGEffect(unrelatedMechanicsCandidate.oracle_text), unrelatedMechanicsCandidate);
+        const focusedDrawBlend = blendHighlightIntentScore(0.30, focusedDrawScore, [focusProfile], { hasHighlight: true, hasEffectHighlight: true });
+        const unrelatedMechanicsBlend = blendHighlightIntentScore(0.98, unrelatedMechanicsScore, [focusProfile], { hasHighlight: true, hasEffectHighlight: true });
+        check('selected-effect-focus-removes-unselected-rider-from-source-ranking-target',
+            focusProfile?.focusedSourceSelection === true && focusProfile.recognizedEffects.length === 1 &&
+            focusProfile.canonicalFunctions.length === 1 && focusProfile.canonicalFunctions[0]?.function === 'card_draw' &&
+            /draw a card/i.test(focusProfile.focusedIntentText) && !/Treasure token/i.test(focusProfile.focusedIntentText),
+            JSON.stringify({ focused: focusProfile?.focusedSourceSelection, effects: focusProfile?.recognizedEffects?.map(effect => effect.action), canonical: focusProfile?.canonicalFunctions?.map(effect => effect.function), intent: focusProfile?.focusedIntentText }));
+        check('highlighted-effect-match-beats-high-base-score-from-unrelated-clause-mechanics',
+            focusedDrawScore > unrelatedMechanicsScore + 0.30 && focusedDrawBlend.score > unrelatedMechanicsBlend.score,
+            JSON.stringify({ focusedDrawScore, unrelatedMechanicsScore, focusedDrawBlend, unrelatedMechanicsBlend }));
 
         // Reproduce the UI state from the reported issue: a user-added Exact trigger detail can
         // predate the source selection, so it may have no attachment index yet. In that unambiguous
@@ -29211,14 +32295,24 @@ async function findSimilarCards() {
     const searchIntent = getSearchIntent(currentSourceCard, searchHighlightsSnapshot);
     const sourceOracleTextForScoring = searchIntent.sourceText ||
         (sourceCardOracle?.textContent ? sourceCardOracle.textContent : '');
-    const targetTextForScoring = searchIntent.targetText || sourceOracleTextForScoring;
+    let targetTextForScoring = searchIntent.targetText || sourceOracleTextForScoring;
     const sourceOracleTextForParsing = sourceOracleTextForScoring;
-    const semanticIntentTextForScoring = searchIntent.semanticText || normalizeOracleForEmbedding(targetTextForScoring, currentSourceCard.name);
+
+    // Build the selected-effect profiles before preparing retrieval/embedding text. When a user
+    // selects one outcome inside a multi-effect clause, do not feed every unselected rider into
+    // the functional query and semantic target; those effects remain context only.
+    const highlightProfilesForSearch = hasHighlight ? buildHighlightIntentProfiles(searchHighlightsSnapshot) : [];
+    const highlightFocusedTextForScoring = hasHighlight
+        ? calculateHighlightIntentRetrievalText(highlightProfilesForSearch)
+        : '';
+    if (highlightFocusedTextForScoring) targetTextForScoring = highlightFocusedTextForScoring;
+    const semanticIntentTextForScoring = hasHighlight && highlightFocusedTextForScoring
+        ? normalizeOracleForEmbedding(highlightFocusedTextForScoring, currentSourceCard.name)
+        : (searchIntent.semanticText || normalizeOracleForEmbedding(targetTextForScoring, currentSourceCard.name));
 
     // A mixed benchmark highlight on one grammatical effect uses its Exact fragments as structural
     // anchors and its Variable fragments as flexible parameters. Do not turn those anchors into a
     // literal hard query, or semantically equivalent cards are filtered out before scoring.
-    const highlightProfilesForSearch = hasHighlight ? buildHighlightIntentProfiles(searchHighlightsSnapshot) : [];
     const hasBenchmarkMixedHighlightIntent = benchmarkColdMode && highlightProfilesForSearch.some(p => p.benchmarkIntentOnly);
     const exactnessTextForScoring = hasHighlight
         ? (hasBenchmarkMixedHighlightIntent
@@ -29301,9 +32395,14 @@ async function findSimilarCards() {
 
     // Search F: functional/mechanic-family retrieval, built from the parsed source effect
     // rather than its literal wording (project spec: functional expansion stage).
-    const sourceParsedEffects = searchIntent.parsedEffects || (hasHighlight
-        ? parseMTGEffect(targetTextForScoring)
-        : getCachedParsedEffects(currentSourceCard, sourceOracleTextForParsing));
+    const focusedSourceEffectsForRetrieval = highlightProfilesForSearch
+        .filter(profile => profile?.mode !== 'context' && profile?.mode !== 'avoid')
+        .flatMap(profile => Array.isArray(profile?.recognizedEffects) ? profile.recognizedEffects : []);
+    const sourceParsedEffects = hasHighlight && focusedSourceEffectsForRetrieval.length
+        ? focusedSourceEffectsForRetrieval
+        : (searchIntent.parsedEffects || (hasHighlight
+            ? parseMTGEffect(targetTextForScoring)
+            : getCachedParsedEffects(currentSourceCard, sourceOracleTextForParsing)));
 
     // Source-side confidence is needed later by the ranking/relevance stage. Keep it local to
     // findSimilarCards: scoreCardBatch has its own function-scoped confidence values, so relying
