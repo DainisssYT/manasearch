@@ -1,6 +1,6 @@
-/* ManaSearch build 20261223-1826 */
+/* ManaSearch build 20261223-1845 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261223-1826';
+const MANASEARCH_APP_BUILD = '20261223-1845';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -11842,6 +11842,20 @@ function highlightQuantitySimilarity(a, b, mode) {
     a = a || {}; b = b || {};
     if (mode === 'variable') {
         if (a.relation && b.relation && a.relation !== b.relation) return 0.45;
+
+        // Flexible means "allow a different amount", not "ignore the amount entirely".
+        // When both effects expose fixed numeric values, prefer closer quantities while keeping
+        // a generous floor so a different amount remains a valid mechanical alternative.
+        // Variable/bounded quantities and unknown values retain the neutral legacy behavior.
+        const hasFixedA = a.kind === 'fixed' && a.value !== null && a.value !== undefined &&
+            a.value !== '' && Number.isFinite(Number(a.value));
+        const hasFixedB = b.kind === 'fixed' && b.value !== null && b.value !== undefined &&
+            b.value !== '' && Number.isFinite(Number(b.value));
+        if (hasFixedA && hasFixedB) {
+            const av = Number(a.value), bv = Number(b.value);
+            const closeness = Math.max(0, 1 - Math.abs(av - bv) / Math.max(Math.abs(av), Math.abs(bv), 1));
+            return 0.55 + closeness * 0.45;
+        }
         if (a.kind && b.kind) return 1;
         return (a.kind || b.kind) ? 0.65 : 1;
     }

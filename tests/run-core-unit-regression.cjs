@@ -694,6 +694,63 @@ test('spell cost-reduction descriptors preserve scope and ignore cost-increasing
   });
 });
 
+
+test('Flexible numeric highlights prefer closer fixed quantities without filtering alternatives', () => {
+  const blocks = [
+    extractFunction('highlightQuantitySimilarity'),
+    extractFunction('scoreHighlightEffectMatch')
+  ].join('\\n');
+  const sandbox = {
+    highlightTargetSimilarity: () => 1,
+    highlightRestrictionSimilarity: () => 1,
+    hasActiveHighlightAspects: () => false,
+    highlightRelationshipSimilarity: () => 1
+  };
+  vm.runInNewContext(`
+    ${blocks}
+    const source = {
+      canonical: { function: 'direct_damage', outcome: 'damage' },
+      action: 'damage',
+      object: 'damage',
+      targetProfile: {},
+      restriction: [],
+      quantityProfile: { kind: 'fixed', value: 3 }
+    };
+    const candidateScore = (amount, mode = 'variable') => scoreHighlightEffectMatch(source, {
+      canonical: source.canonical,
+      action: 'damage',
+      object: 'damage',
+      targetProfile: {},
+      restriction: [],
+      quantityProfile: { kind: 'fixed', value: amount }
+    }, mode);
+    this.result = {
+      exactAmount: candidateScore(3),
+      nearbyAmount: candidateScore(4),
+      distantAmount: candidateScore(1),
+      distantExactMode: candidateScore(1, 'exact'),
+      relationMismatch: highlightQuantitySimilarity(
+        { kind: 'fixed', value: 3, relation: 'for_each' },
+        { kind: 'fixed', value: 4, relation: 'equal_to' },
+        'variable'
+      ),
+      unknownAmount: candidateScore(null)
+    };
+  `, sandbox);
+  assert.ok(sandbox.result.exactAmount > sandbox.result.nearbyAmount,
+    'an exact numeric match should rank above a nearby Flexible amount');
+  assert.ok(sandbox.result.nearbyAmount > sandbox.result.distantAmount,
+    'a nearby amount should rank above a more distant Flexible amount');
+  assert.ok(sandbox.result.distantAmount > 0.90,
+    'Flexible amount differences must remain eligible as strong mechanical alternatives');
+  assert.ok(sandbox.result.distantAmount > sandbox.result.distantExactMode,
+    'Flexible mode must remain more permissive than Exact mode');
+  assert.equal(sandbox.result.relationMismatch, 0.45,
+    'different quantity relationships must retain their existing penalty');
+  assert.equal(sandbox.result.unknownAmount, sandbox.result.exactAmount,
+    'unknown quantities must not be fabricated into a numeric mismatch');
+});
+
 const failed = cases.filter(c => !c.pass);
 for (const c of cases) console.log(`${c.pass ? 'PASS' : 'FAIL'} ${c.name}${c.error ? ` — ${c.error}` : ''}`);
 console.log(`\nCore mechanical unit checks: ${cases.length - failed.length}/${cases.length} passed.`);
