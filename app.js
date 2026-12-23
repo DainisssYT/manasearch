@@ -1,6 +1,6 @@
 /* ManaSearch build 20261224-0100 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261224-0140';
+const MANASEARCH_APP_BUILD = '20261224-0200';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -12752,12 +12752,29 @@ function buildHighlightIntentProfiles(highlights, sourceCard = currentSourceCard
         for (const highlight of sourceSelections) {
             const selectedEffects = parseMTGEffect(highlight.text)
                 .filter(effect => effect?.action && effect.action !== 'generic');
+            const normalizeSelectionPhrase = value => String(value || '').toLocaleLowerCase()
+                .replace(/[^a-z0-9]+/g, ' ').trim().replace(/\\s+/g, ' ');
+            const selectedPhrase = normalizeSelectionPhrase(highlight.text);
+            const rawSourceMatch = selectedPhrase
+                ? recognizedEffects.find(effect => {
+                    const raw = normalizeSelectionPhrase(effect?.raw || effect?.text || '');
+                    return raw && (raw === selectedPhrase || raw.includes(selectedPhrase) || selectedPhrase.includes(raw));
+                })
+                : null;
             for (const selectedEffect of selectedEffects) {
                 let bestMatch = null;
                 let bestScore = 0;
                 for (const sourceEffect of recognizedEffects) {
                     const score = scoreHighlightEffectMatch(selectedEffect, sourceEffect, 'variable');
                     if (score > bestScore) { bestScore = score; bestMatch = sourceEffect; }
+                }
+                // A short selection may be grammatically incomplete on its own ("lose 1 life"
+                // inherits its subject from the preceding draw clause). Prefer the exact source
+                // atom when its parser text contains the selected source span; this is stronger
+                // evidence than a low-confidence isolated parse and avoids dropping a real effect.
+                if (rawSourceMatch && (!bestMatch || bestScore < EXACT_HIGHLIGHT_EFFECT_MATCH_THRESHOLD)) {
+                    bestMatch = rawSourceMatch;
+                    bestScore = 1;
                 }
                 if (bestMatch && bestScore >= EXACT_HIGHLIGHT_EFFECT_MATCH_THRESHOLD) {
                     if (!focusedSourceEffects.includes(bestMatch)) focusedSourceEffects.push(bestMatch);
@@ -12782,6 +12799,12 @@ function buildHighlightIntentProfiles(highlights, sourceCard = currentSourceCard
                         effect?.raw === contextualSelection.raw
                     )) focusedSourceEffects.push(contextualSelection);
                 }
+            }
+            // If the selected phrase was too fragmentary to parse independently, still recover
+            // the exact source atom by raw-span containment. This covers inherited subjects and
+            // other Oracle conjunction reductions without broadening to unrelated clause outcomes.
+            if (!selectedEffects.length && rawSourceMatch && !focusedSourceEffects.includes(rawSourceMatch)) {
+                focusedSourceEffects.push(rawSourceMatch);
             }
         }
         const hasFocusedSourceSelection = focusedSourceEffects.length > 0;
