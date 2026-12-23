@@ -1,6 +1,6 @@
-/* ManaSearch build 20261130-2054 */
+/* ManaSearch build 20261223-1826 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261130-2054';
+const MANASEARCH_APP_BUILD = '20261223-1826';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
