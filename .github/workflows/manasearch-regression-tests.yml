@@ -42,9 +42,11 @@ jobs:
           node tests/validate-card-selection-benchmark.cjs
 
       - name: Install Playwright
+        id: install_playwright
         run: npm install --no-save playwright@1.55.0
 
       - name: Install Chromium (retry transient package mirror failures)
+        id: install_chromium
         shell: bash
         run: |
           for attempt in 1 2 3; do
@@ -64,7 +66,9 @@ jobs:
         run: node tests/run-browser-regression.cjs
 
       - name: Evaluate mechanical ranking with production scorer
-        if: always()
+        # This evaluator imports Playwright and needs the Chromium browser installed above.
+        # Still run it after a browser-regression failure, but never after dependency setup was skipped or failed.
+        if: always() && steps.install_playwright.outcome == 'success' && steps.install_chromium.outcome == 'success'
         run: node tests/run-mechanical-ranking-evaluator.cjs
 
       - name: Upload mechanical ranking evaluation report
