@@ -1,6 +1,6 @@
 /* ManaSearch build 20261224-0100 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261224-0115';
+const MANASEARCH_APP_BUILD = '20261224-0125';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -28924,7 +28924,13 @@ async function scoreCardBatch({
     const sourceParseConfidence = calculateParseConfidence(parsedSourceCard);
     const sourceRoleProfile = inferStrategicRoleProfile(sourceCard, parsedSourceCard, targetText);
     const sourceRoleText = strategicRoleToText(sourceRoleProfile);
-    const sourceRoleFingerprint = buildStrategicRoleFingerprint(sourceCard, parsedSourceCard, sourceRoleProfile);
+    // Keep the source-side role fingerprint aligned with the highlighted effect too. Otherwise
+    // unrelated abilities elsewhere on a multi-ability source card can leak back into the role
+    // channel after the mechanical/function channels have correctly narrowed their source effects.
+    const sourceFingerprintCard = sourceFocusedComparison && targetText
+        ? { ...sourceCard, oracle_text: String(targetText) }
+        : sourceCard;
+    const sourceRoleFingerprint = buildStrategicRoleFingerprint(sourceFingerprintCard, parsedSourceCard, sourceRoleProfile);
     const rankingIntent = inferRankingIntent(sourceCard, parsedSourceCard, targetText, sourceRoleProfile, activeHighlights);
     sourceCard._strategicRoleFingerprint = sourceRoleFingerprint;
     sourceCard._rankingIntent = rankingIntent;
