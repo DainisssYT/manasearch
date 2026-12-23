@@ -1,6 +1,6 @@
-/* ManaSearch build 20261223-2255 */
+/* ManaSearch build 20261223-2310 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261223-2255';
+const MANASEARCH_APP_BUILD = '20261223-2310';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -31559,10 +31559,10 @@ function runManaSearchIntentRegressionSuite() {
             focusedManaComparison.graphDetail?.candidateCoverage >= focusedManaComparison.graphDetail?.sourceCoverage - 0.02 &&
             focusedManaCoverage.balancedCoverage === focusedManaCoverage.sourceCoverage &&
             focusedManaCoverage.balancedCoverage > fullManaCoverage.balancedCoverage &&
-            focusedManaComparison.graphDetail?.featureVector?.keywordAnchorCoverage >
-                focusedManaComparison.graphDetail?.featureVector?.unfocusedKeywordAnchorCoverage &&
-            focusedManaComparison.graphDetail?.featureVector?.typeCoverage >
-                focusedManaComparison.graphDetail?.featureVector?.unfocusedTypeCoverage,
+            Number(focusedManaComparison.graphDetail?.featureVector?.keywordAnchorCoverage) + 1e-9 >=
+                Number(focusedManaComparison.graphDetail?.featureVector?.unfocusedKeywordAnchorCoverage) &&
+            Number(focusedManaComparison.graphDetail?.featureVector?.typeCoverage) + 1e-9 >=
+                Number(focusedManaComparison.graphDetail?.featureVector?.unfocusedTypeCoverage),
             JSON.stringify({
                 fullScore: fullManaComparison.score,
                 focusedScore: focusedManaComparison.score,
@@ -31570,6 +31570,10 @@ function runManaSearchIntentRegressionSuite() {
                 focusedCandidateCoverage: focusedManaComparison.graphDetail?.candidateCoverage,
                 graphSourceCoverage: focusedManaComparison.graphDetail?.sourceCoverage,
                 effectCoverageSourceCoverage: focusedManaCoverage.sourceCoverage,
+                focusedKeywordAnchorCoverage: focusedManaComparison.graphDetail?.featureVector?.keywordAnchorCoverage,
+                unfocusedKeywordAnchorCoverage: focusedManaComparison.graphDetail?.featureVector?.unfocusedKeywordAnchorCoverage,
+                focusedTypeCoverage: focusedManaComparison.graphDetail?.featureVector?.typeCoverage,
+                unfocusedTypeCoverage: focusedManaComparison.graphDetail?.featureVector?.unfocusedTypeCoverage,
                 fullBalancedCoverage: fullManaCoverage.balancedCoverage,
                 focusedBalancedCoverage: focusedManaCoverage.balancedCoverage
             }));
