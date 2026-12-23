@@ -698,7 +698,8 @@ test('spell cost-reduction descriptors preserve scope and ignore cost-increasing
 test('Flexible numeric highlights prefer closer fixed quantities without filtering alternatives', () => {
   const blocks = [
     extractFunction('highlightQuantitySimilarity'),
-    extractFunction('scoreHighlightEffectMatch')
+    extractFunction('scoreHighlightEffectMatch'),
+    extractFunction('getFlexibleHighlightQuantityValues')
   ].join('\n');
   const sandbox = {
     highlightTargetSimilarity: () => 1,
@@ -749,6 +750,11 @@ test('Flexible numeric highlights prefer closer fixed quantities without filteri
     'different quantity relationships must retain their existing penalty');
   assert.equal(sandbox.result.unknownAmount, sandbox.result.exactAmount,
     'unknown quantities must not be fabricated into a numeric mismatch');
+  const selectedValues = sandbox.getFlexibleHighlightQuantityValues({
+    variableTexts: ['3 damage', 'three cards', 'up to 4 creatures', 'X damage', 'one or more tokens']
+  });
+  assert.deepEqual(Array.from(selectedValues), [3],
+    'only explicitly fixed numeric Flexible selections should activate cross-card quantity ranking');
 });
 
 const failed = cases.filter(c => !c.pass);

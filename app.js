@@ -1,6 +1,6 @@
-/* ManaSearch build 20261223-1845 */
+/* ManaSearch build 20261223-1905 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261223-1845';
+const MANASEARCH_APP_BUILD = '20261223-1905';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -12672,6 +12672,27 @@ function matchesRequiredMechanicGroups(card, highlights = []) {
     }
     return true;
 }
+function getFlexibleHighlightQuantityValues(profile = {}) {
+    const numberWords = {
+        one: 1, two: 2, three: 3, four: 4, five: 5,
+        six: 6, seven: 7, eight: 8, nine: 9, ten: 10
+    };
+    const values = new Set();
+    for (const selectedText of (Array.isArray(profile?.variableTexts) ? profile.variableTexts : [])) {
+        const text = String(selectedText || '').toLowerCase();
+        // These describe a range or open-ended amount, not one selected fixed quantity.
+        if (/\b(?:x|one or more|any number of|up to|at least)\b/i.test(text)) continue;
+        const tokens = text.match(/\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b/gi) || [];
+        for (const token of tokens) {
+            const normalized = token.toLowerCase();
+            const value = Object.prototype.hasOwnProperty.call(numberWords, normalized)
+                ? numberWords[normalized] : Number(normalized);
+            if (Number.isFinite(value)) values.add(value);
+        }
+    }
+    return values;
+}
+
 function calculateHighlightIntentMatch(profiles, candidateEffects, candidateCard = null) {
     if (!profiles?.length) return 0;
     const safeEffects = Array.isArray(candidateEffects) ? candidateEffects : [];
@@ -12697,6 +12718,33 @@ function calculateHighlightIntentMatch(profiles, candidateEffects, candidateCard
                 lexicalSupport = profile.exactTexts.filter(t => oracle.includes(String(t).toLocaleLowerCase())).length / profile.exactTexts.length;
             }
             structuralScore = clamp01(assignment.score * structuralWeight + coverage * coverageWeight + lexicalSupport * lexicalWeight);
+
+            // The assignment score is normalized against each candidate card's own best
+            // source/effect match. That is useful for coverage, but it can cancel absolute
+            // quantity differences when a card has only one matching effect. Restore a small
+            // cross-card quantity signal only when the user explicitly selected a fixed number
+            // in a Flexible span (for example, "3 damage"). Open-ended/bounded quantities and
+            // unselected numbers retain the existing ranking behavior.
+            const selectedFlexibleQuantities = getFlexibleHighlightQuantityValues(profile);
+            if (selectedFlexibleQuantities.size && assignment.matches.length) {
+                const quantityFits = [];
+                for (const [sourceIndex, candidateIndex] of assignment.matches) {
+                    const sourceEffect = sourceEffects[sourceIndex];
+                    const candidateEffect = safeEffects[candidateIndex];
+                    const sourceQuantity = sourceEffect?.quantityProfile || sourceEffect?.canonical?.params?.quantityProfile || {};
+                    const candidateQuantity = candidateEffect?.quantityProfile || candidateEffect?.canonical?.params?.quantityProfile || {};
+                    const sourceValue = Number(sourceQuantity.value);
+                    const candidateValue = Number(candidateQuantity.value);
+                    if (sourceQuantity.kind !== 'fixed' || !Number.isFinite(sourceValue) ||
+                        !selectedFlexibleQuantities.has(sourceValue) ||
+                        candidateQuantity.kind !== 'fixed' || !Number.isFinite(candidateValue)) continue;
+                    quantityFits.push(highlightQuantitySimilarity(sourceQuantity, candidateQuantity, 'variable'));
+                }
+                if (quantityFits.length) {
+                    const quantityFit = quantityFits.reduce((sum, value) => sum + value, 0) / quantityFits.length;
+                    structuralScore = clamp01(structuralScore * 0.90 + quantityFit * 0.10);
+                }
+            }
 
         }
 
@@ -31031,6 +31079,36 @@ function runManaSearchIntentRegressionSuite() {
         manualHighlights = [{ text: 'draw a card', field: 'oracle', mode: 'variable', origin: 'source', start, end: start + 'draw a card'.length, colorIndex: 0, attachedTo: null }];
         const flexible = buildSearchIntentPresentationModel(rhystic, manualHighlights);
         check('flexible-highlight-changes-match-guidance', flexible?.hasHighlight && flexible.highlightsView.some(h => h.mode === 'Flexible') && /Flexible highlights focus on matching mechanics even when wording differs/i.test(flexible.summary) && exact?.summary !== flexible?.summary && /Flexible spans allow the wording or numeric values to differ/i.test(flexible?.focusExplanation || ''), flexible?.summary || '');
+
+        // A mixed Exact/Flexible group must retain the numeric ranking preference end-to-end.
+        // This exercises real Oracle parsing, highlight grouping, candidate effect assignment,
+        // and the production highlight scorer rather than only testing the quantity helper.
+        const quantitySourceOracle = 'Lightning Bolt deals 3 damage to any target.';
+        const quantitySourceCard = { name: 'Lightning Bolt', type_line: 'Instant', oracle_text: quantitySourceOracle };
+        const quantityHighlights = [
+            { text: 'deals', mode: 'exact' },
+            { text: '3 damage', mode: 'variable' },
+            { text: 'to any target', mode: 'exact' }
+        ].map(selection => {
+            const start = quantitySourceOracle.indexOf(selection.text);
+            return { ...selection, field: 'oracle', origin: 'benchmark', start, end: start + selection.text.length, attachedTo: null };
+        });
+        const quantityProfiles = buildHighlightIntentProfiles(quantityHighlights, quantitySourceCard, quantitySourceOracle);
+        const quantityProfile = quantityProfiles[0];
+        const quantitySourceEffect = quantityProfile?.recognizedEffects?.find(effect => effect?.action === 'damage');
+        const scoreQuantityCandidate = oracleText => calculateHighlightIntentMatch(
+            quantityProfiles, parseMTGEffect(oracleText), { name: 'Quantity candidate', oracle_text: oracleText }
+        );
+        const sameQuantityScore = scoreQuantityCandidate('Lightning Strike deals 3 damage to any target.');
+        const nearbyQuantityScore = scoreQuantityCandidate('Shock deals 2 damage to any target.');
+        const distantQuantityScore = scoreQuantityCandidate('Test Bolt deals 1 damage to any target.');
+        check('mixed-highlight-profile-retains-flexible-fixed-quantity',
+            quantityProfile?.mode === 'mixed' && quantityProfile.variableTexts?.includes('3 damage') &&
+            quantitySourceEffect?.quantityProfile?.kind === 'fixed' && quantitySourceEffect?.quantityProfile?.value === 3,
+            JSON.stringify({ mode: quantityProfile?.mode, variableTexts: quantityProfile?.variableTexts, quantity: quantitySourceEffect?.quantityProfile || null }));
+        check('mixed-highlight-ranking-prefers-nearer-damage-amounts',
+            sameQuantityScore > nearbyQuantityScore && nearbyQuantityScore > distantQuantityScore,
+            JSON.stringify({ sameQuantityScore, nearbyQuantityScore, distantQuantityScore }));
 
         // Selecting only the action phrase must keep its governing clause, so a card-draw
         // highlight on Rhystic Study still understands the native opponent-casts trigger.
