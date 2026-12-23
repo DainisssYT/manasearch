@@ -1,6 +1,6 @@
 /* ManaSearch build 20261224-0100 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261224-0210';
+const MANASEARCH_APP_BUILD = '20261224-0230';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -28974,16 +28974,16 @@ async function scoreCardBatch({
     // generic gives an unreliable mechanicalScore, so that score shouldn't get full authority
     // in the final ranking (project spec ranking A: confidence-aware mechanical weighting).
     const sourceParseConfidence = calculateParseConfidence(parsedSourceCard);
-    const sourceRoleProfile = inferStrategicRoleProfile(sourceCard, parsedSourceCard, targetText);
-    const sourceRoleText = strategicRoleToText(sourceRoleProfile);
-    // Keep the source-side role fingerprint aligned with the highlighted effect too. Otherwise
-    // unrelated abilities elsewhere on a multi-ability source card can leak back into the role
-    // channel after the mechanical/function channels have correctly narrowed their source effects.
-    const sourceFingerprintCard = sourceFocusedComparison && targetText
+    // Keep every source-side role signal on the same selected-effect target. Using the full card
+    // here lets an unrelated ability leak back into role semantics after mechanical/function
+    // evidence has correctly narrowed the source effects.
+    const sourceRoleCard = sourceFocusedComparison && targetText
         ? { ...sourceCard, oracle_text: String(targetText) }
         : sourceCard;
-    const sourceRoleFingerprint = buildStrategicRoleFingerprint(sourceFingerprintCard, parsedSourceCard, sourceRoleProfile);
-    const rankingIntent = inferRankingIntent(sourceCard, parsedSourceCard, targetText, sourceRoleProfile, activeHighlights);
+    const sourceRoleProfile = inferStrategicRoleProfile(sourceRoleCard, parsedSourceCard, targetText);
+    const sourceRoleText = strategicRoleToText(sourceRoleProfile);
+    const sourceRoleFingerprint = buildStrategicRoleFingerprint(sourceRoleCard, parsedSourceCard, sourceRoleProfile);
+    const rankingIntent = inferRankingIntent(sourceRoleCard, parsedSourceCard, targetText, sourceRoleProfile, activeHighlights);
     sourceCard._strategicRoleFingerprint = sourceRoleFingerprint;
     sourceCard._rankingIntent = rankingIntent;
     // Field-level confidence gives a far better read on whether the structural parse is actually
@@ -28994,8 +28994,12 @@ async function scoreCardBatch({
     // highlights). Its effects and own-text role are invariant across all candidates in this batch.
     // Compute them once so a 3,000-card candidate pool does not reparse/reclassify the source 3,000
     // times. The separate parsedSourceCard above remains unchanged for highlight-aware mechanics.
-    const sourceSynergyText = strategicRoleCardText(sourceCard);
-    const sourceSynergyEffects = getCachedParsedEffects(sourceCard, sourceSynergyText);
+    const sourceSynergyText = sourceFocusedComparison && targetText
+        ? String(targetText)
+        : strategicRoleCardText(sourceCard);
+    const sourceSynergyEffects = sourceFocusedComparison
+        ? parsedSourceCard
+        : getCachedParsedEffects(sourceCard, sourceSynergyText);
     const sourceSynergySignals = {
         colorIdentitySet: new Set(sourceCard.color_identity || []),
         keywordSet: new Set((sourceCard.keywords || []).map(normalizeMechanicToken).filter(Boolean)),
@@ -29010,7 +29014,9 @@ async function scoreCardBatch({
     // extra-turn goal) from inheriting the original card-draw cadence penalty.
     const sourceCadenceEffects = hasEffectHighlight && !relatedIntentProfile ? parsedSourceCard : sourceSynergyEffects;
     const sourceAcquisitionCadence = getDirectCardAcquisitionCadence(sourceCard, sourceCadenceEffects);
-    const sourceSynergyRoleProfile = inferStrategicRoleProfile(sourceCard, sourceSynergyEffects, '');
+    const sourceSynergyRoleProfile = sourceFocusedComparison
+        ? sourceRoleProfile
+        : inferStrategicRoleProfile(sourceCard, sourceSynergyEffects, '');
 
     // Category previously rebuilt these source-side profiles for every candidate using full source
     // Oracle text paired with parsedSourceCard (which can be highlight-aware). Compute them once
