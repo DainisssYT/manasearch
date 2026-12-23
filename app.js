@@ -1,6 +1,6 @@
-/* ManaSearch build 20261223-2155 */
+/* ManaSearch build 20261223-2210 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261223-2155';
+const MANASEARCH_APP_BUILD = '20261223-2210';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -9751,11 +9751,16 @@ function normalizeRepeatabilityText(value) {
 
 function hasRepeatabilityTriggerContext(clause) {
     const text = String(clause || '').trim();
-    const hasActivatedAbilityCost = /(?:^|[.;]\\s*)[^.;]{1,180}:\\s*(?:add|draw|create|put|return|exile|search|destroy|tap|untap|gain|deal|discard|mill|counter)\\b/i.test(text);
+    const timing = parseTurnTimingProfile(text);
+    // Delayed timing describes when a resolution finishes; it does not establish an
+    // independent triggered ability. Only periodic/event triggers or an activation cost
+    // should block inheritance from the previous sentence in the same Oracle paragraph.
+    const hasPeriodicTiming = timing?.cadence === 'periodic';
+    const hasActivatedAbilityCost = /(?:^|[.;]\s*)[^.;]{1,180}:\s*(?:add|draw|create|put|return|exile|search|destroy|tap|untap|gain|deal|discard|mill|counter)\b/i.test(text);
     return Boolean(
         text && (
-            parseTurnTimingProfile(text) ||
-            /\\b(?:when|whenever)\\b[^,;]{0,220},/i.test(text) ||
+            hasPeriodicTiming ||
+            /\b(?:when|whenever)\b[^,;]{0,220},/i.test(text) ||
             hasActivatedAbilityCost
         )
     );
@@ -9766,7 +9771,7 @@ function isRepeatabilityResolutionContinuation(clause) {
     // These are grammatical follow-ups to an immediately preceding rule clause. A bare
     // "Draw a card." is deliberately excluded: it can be a separate standalone ability even
     // when it follows an upkeep-triggered ability in the same paragraph.
-    return /^(?:if you do\b|if you don't\b|unless you do\b|otherwise\b|then\b|you (?:lose|gain|pay|put|return|exile|discard|draw|create|deal|mill|scry|surveil|search|tap|untap)\b|(?:put|return|exile|discard|draw)\\s+(?:that|it|them|the card|those cards)\\b|that (?:player|card|creature|permanent|token)\b|its (?:controller|owner)\b)/i.test(text);
+    return /^(?:if you do\b|if you don't\b|unless you do\b|otherwise\b|then\b|you (?:lose|gain|pay|put|return|exile|discard|draw|create|deal|mill|scry|surveil|search|tap|untap)\b|(?:put|return|exile|discard|draw)\s+(?:that|it|them|the card|those cards)\b|that (?:player|card|creature|permanent|token)\b|its (?:controller|owner)\b)/i.test(text);
 }
 
 function findRepeatabilityContextClause(effectRaw, fullText) {
