@@ -1,6 +1,6 @@
-/* ManaSearch build 20261223-2330 */
+/* ManaSearch build 20261223-2255 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261223-2330';
+const MANASEARCH_APP_BUILD = '20261223-2255';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -31568,7 +31568,8 @@ function runManaSearchIntentRegressionSuite() {
                 focusedScore: focusedManaComparison.score,
                 unfocusedCandidateCoverage: focusedManaComparison.graphDetail?.unfocusedCandidateCoverage,
                 focusedCandidateCoverage: focusedManaComparison.graphDetail?.candidateCoverage,
-                sourceCoverage: focusedManaComparison.graphDetail?.sourceCoverage,
+                graphSourceCoverage: focusedManaComparison.graphDetail?.sourceCoverage,
+                effectCoverageSourceCoverage: focusedManaCoverage.sourceCoverage,
                 fullBalancedCoverage: fullManaCoverage.balancedCoverage,
                 focusedBalancedCoverage: focusedManaCoverage.balancedCoverage
             }));
