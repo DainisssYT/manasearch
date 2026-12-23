@@ -1,4 +1,4 @@
-/* ManaSearch build 20261223-2355 */
+/* ManaSearch build 20261224-0100 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
 const MANASEARCH_APP_BUILD = '20261223-2355';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
@@ -12740,6 +12740,39 @@ function buildHighlightIntentProfiles(highlights, sourceCard = currentSourceCard
         let canonicalFunctions = getCanonicalFunctions(parsedEffects);
         let recognizedEffects = parsedEffects.filter(e => e.action && e.action !== 'generic');
 
+        // A selected span is the user's relevance instruction. The parser still needs the full
+        // clause above for trigger/condition context, but scoring every other outcome in that clause
+        // makes an unrelated rider compete with the actual selection. Parse source-backed selected
+        // spans independently, align them to their full-clause effects, and use only those aligned
+        // effects as the ranking target. If the selection is only a trigger, number, or partial
+        // fragment that cannot be parsed on its own, retain the complete clause as a safe fallback.
+        const sourceSelections = group.filter(highlight => getHighlightSourceAnchor(highlight, sourceText));
+        const selectedSourceTexts = sourceSelections.map(highlight => String(highlight.text || '').trim()).filter(Boolean);
+        const focusedSourceEffects = [];
+        for (const highlight of sourceSelections) {
+            const selectedEffects = parseMTGEffect(highlight.text)
+                .filter(effect => effect?.action && effect.action !== 'generic');
+            for (const selectedEffect of selectedEffects) {
+                let bestMatch = null;
+                let bestScore = 0;
+                for (const sourceEffect of recognizedEffects) {
+                    const score = scoreHighlightEffectMatch(selectedEffect, sourceEffect, 'variable');
+                    if (score > bestScore) { bestScore = score; bestMatch = sourceEffect; }
+                }
+                if (bestMatch && bestScore >= EXACT_HIGHLIGHT_EFFECT_MATCH_THRESHOLD && !focusedSourceEffects.includes(bestMatch)) {
+                    focusedSourceEffects.push(bestMatch);
+                }
+            }
+        }
+        const hasFocusedSourceSelection = focusedSourceEffects.length > 0;
+        if (hasFocusedSourceSelection) {
+            recognizedEffects = recognizedEffects.filter(effect => focusedSourceEffects.includes(effect));
+            canonicalFunctions = getCanonicalFunctions(recognizedEffects);
+        }
+        const focusedIntentText = hasFocusedSourceSelection
+            ? [...selectedSourceTexts, ...(group.connectedIntentTexts || [])].filter(Boolean).join('. ')
+            : String(group.parseText || group.searchIntentText || group.contextText || group.map(h => h.text).filter(Boolean).join('. ')).trim();
+
         // Fallback: mask Variable selections only if the unmasked excerpt failed to parse. This is
         // useful for numeric/custom tokens that would otherwise interrupt a parser pattern while
         // keeping the surrounding grammar intact.
@@ -12808,7 +12841,7 @@ function buildHighlightIntentProfiles(highlights, sourceCard = currentSourceCard
             // the authoritative composed rule; this text is also the lexical fallback when a new
             // phrase is not yet covered by the canonical MTG action parser.
             explicitUserIntent: Boolean(group.length && !group.some(h => h.origin === 'benchmark')),
-            explicitIntentText: String(group.parseText || group.searchIntentText || group.contextText || group.map(h => h.text).filter(Boolean).join('. ')).trim(),
+            explicitIntentText: focusedIntentText,
             intentOverrideTexts: group.intentOverrideTexts || [],
             connectedIntentTexts: (group.connectedIntentTexts || []).filter(value => !(group.intentOverrideTexts || [group.triggerIntentOverrideText]).includes(String(value).trim())),
             selections: group.selections,
@@ -12821,7 +12854,9 @@ function buildHighlightIntentProfiles(highlights, sourceCard = currentSourceCard
             parsedEffects,
             recognizedEffects,
             canonicalFunctions,
-            parserConfidence: calculateCardFieldConfidence(parsedEffects).overall || 0,
+            focusedSourceSelection: hasFocusedSourceSelection,
+            focusedIntentText,
+            parserConfidence: calculateCardFieldConfidence(recognizedEffects.length ? recognizedEffects : parsedEffects).overall || 0,
             canonicalText: canonicalFunctionToText(canonicalFunctions)
         };
     });
@@ -13072,10 +13107,10 @@ function getHighlightRankingWeight(profiles = [], { hasHighlight = false, hasEff
         profile?.userAuthoredOverride || profile?.editedFromSource ||
         (profile?.connectedIntentTexts || []).length > 0
     );
-    // The selected/edited text is an explicit user instruction, not a weak side channel. It gets
-    // 30% of the normalized rank for ordinary selections and 42% when the user edits/composes a
-    // search intent. The remaining score still preserves mechanical, semantic, and role evidence.
-    return strongIntent ? 0.42 : 0.30;
+    // Highlighted effects are the user's explicit relevance target, so their match must outrank
+    // unrelated whole-card mechanics. Keep the ensemble as a tie-breaker, not a competing objective.
+    // Custom/edited intent receives an additional share because it is an even more explicit query.
+    return strongIntent ? 0.72 : 0.65;
 }
 
 function blendHighlightIntentScore(baseScore, highlightScore, profiles = [], options = {}) {
@@ -13095,7 +13130,7 @@ function calculateHighlightIntentRetrievalText(profiles) {
     if (!profiles || profiles.length === 0) return '';
     const canonical = profiles.flatMap(p => p.canonicalFunctions || []);
     const canonicalText = canonicalFunctionToText(canonical);
-    const groupedText = profiles.map(p => p.searchIntentText || p.contextText || p.text).filter(Boolean);
+    const groupedText = profiles.map(p => p.focusedIntentText || p.searchIntentText || p.contextText || p.text).filter(Boolean);
     const connected = profiles.flatMap(p => p.connectedIntentTexts || []).filter(Boolean);
     return [...new Set([canonicalText, ...groupedText, ...connected].filter(Boolean))].join('. ');
 }
@@ -31860,7 +31895,30 @@ function runManaSearchIntentRegressionSuite() {
         const baselineBlend = blendHighlightIntentScore(0.50, 0.90, [], { hasHighlight: false, hasEffectHighlight: false });
         const selectedBlend = blendHighlightIntentScore(0.50, 0.90, [{ explicitUserIntent: true }], { hasHighlight: true, hasEffectHighlight: true });
         const editedBlend = blendHighlightIntentScore(0.50, 0.90, [{ explicitUserIntent: true, editedFromSource: true }], { hasHighlight: true, hasEffectHighlight: true });
-        check('highlight-score-is-blended-into-final-ranking-with-higher-edited-intent-priority', baselineBlend.weight === 0 && selectedBlend.weight === 0.30 && editedBlend.weight === 0.42 && editedBlend.score > selectedBlend.score && selectedBlend.score > baselineBlend.score, JSON.stringify({ baselineBlend, selectedBlend, editedBlend }));
+        check('highlight-score-is-blended-into-final-ranking-with-higher-edited-intent-priority', baselineBlend.weight === 0 && selectedBlend.weight === 0.65 && editedBlend.weight === 0.72 && editedBlend.score > selectedBlend.score && selectedBlend.score > baselineBlend.score, JSON.stringify({ baselineBlend, selectedBlend, editedBlend }));
+
+        // A selected outcome must become the ranking target even when its original Oracle clause
+        // contains a second, unrelated outcome. The full clause remains available as context, but
+        // that rider must not dilute selected-effect coverage or dominate retrieval text.
+        const focusClause = 'Whenever an opponent casts a spell, draw a card and create a Treasure token.';
+        const focusDrawStart = focusClause.indexOf('draw a card');
+        const focusDrawHighlight = { text: 'draw a card', field: 'oracle', mode: 'variable', origin: 'source', start: focusDrawStart, end: focusDrawStart + 'draw a card'.length, attachedTo: null };
+        const focusSourceCard = { name: 'Focused Draw Source', type_line: 'Enchantment', oracle_text: focusClause };
+        const focusProfile = buildHighlightIntentProfiles([focusDrawHighlight], focusSourceCard, focusClause)[0];
+        const focusedDrawCandidate = { name: 'Draw Match', oracle_text: 'Whenever an opponent casts a spell, draw a card. Create a Treasure token.' };
+        const unrelatedMechanicsCandidate = { name: 'Treasure and Scry', oracle_text: 'Whenever an opponent casts a spell, create a Treasure token. Scry 2.' };
+        const focusedDrawScore = calculateHighlightIntentMatch([focusProfile], parseMTGEffect(focusedDrawCandidate.oracle_text), focusedDrawCandidate);
+        const unrelatedMechanicsScore = calculateHighlightIntentMatch([focusProfile], parseMTGEffect(unrelatedMechanicsCandidate.oracle_text), unrelatedMechanicsCandidate);
+        const focusedDrawBlend = blendHighlightIntentScore(0.30, focusedDrawScore, [focusProfile], { hasHighlight: true, hasEffectHighlight: true });
+        const unrelatedMechanicsBlend = blendHighlightIntentScore(0.98, unrelatedMechanicsScore, [focusProfile], { hasHighlight: true, hasEffectHighlight: true });
+        check('selected-effect-focus-removes-unselected-rider-from-source-ranking-target',
+            focusProfile?.focusedSourceSelection === true && focusProfile.recognizedEffects.length === 1 &&
+            focusProfile.canonicalFunctions.length === 1 && focusProfile.canonicalFunctions[0]?.function === 'card_draw' &&
+            /draw a card/i.test(focusProfile.focusedIntentText) && !/Treasure token/i.test(focusProfile.focusedIntentText),
+            JSON.stringify({ focused: focusProfile?.focusedSourceSelection, effects: focusProfile?.recognizedEffects?.map(effect => effect.action), canonical: focusProfile?.canonicalFunctions?.map(effect => effect.function), intent: focusProfile?.focusedIntentText }));
+        check('highlighted-effect-match-beats-high-base-score-from-unrelated-clause-mechanics',
+            focusedDrawScore > unrelatedMechanicsScore + 0.30 && focusedDrawBlend.score > unrelatedMechanicsBlend.score,
+            JSON.stringify({ focusedDrawScore, unrelatedMechanicsScore, focusedDrawBlend, unrelatedMechanicsBlend }));
 
         // Reproduce the UI state from the reported issue: a user-added Exact trigger detail can
         // predate the source selection, so it may have no attachment index yet. In that unambiguous
