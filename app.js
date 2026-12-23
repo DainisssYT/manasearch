@@ -1,6 +1,6 @@
 /* ManaSearch build 20261224-0100 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261224-0200';
+const MANASEARCH_APP_BUILD = '20261224-0210';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -12753,7 +12753,7 @@ function buildHighlightIntentProfiles(highlights, sourceCard = currentSourceCard
             const selectedEffects = parseMTGEffect(highlight.text)
                 .filter(effect => effect?.action && effect.action !== 'generic');
             const normalizeSelectionPhrase = value => String(value || '').toLocaleLowerCase()
-                .replace(/[^a-z0-9]+/g, ' ').trim().replace(/\\s+/g, ' ');
+                .replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
             const selectedPhrase = normalizeSelectionPhrase(highlight.text);
             const rawSourceMatch = selectedPhrase
                 ? recognizedEffects.find(effect => {
