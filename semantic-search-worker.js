@@ -420,10 +420,104 @@ self.onmessage = async function(event) {
             self.postMessage({ type: 'ready', requestId: data.requestId });
             return;
         }
-        if (data.type !== 'query' || !ready) return;
+        if (!ready || !['query', 'query-batch'].includes(data.type)) return;
+        const dim = indexDim;
+        if (data.type === 'query-batch') {
+            const queryStates = (Array.isArray(data.queries) ? data.queries : []).map(config => {
+                const query = new Float32Array(config.queryBuffer);
+                let queryNormSquared = 0;
+                for (let i = 0; i < dim; i++) {
+                    const value = Number(query[i]) || 0;
+                    queryNormSquared += value * value;
+                }
+                return {
+                    query,
+                    queryInverseNorm: queryNormSquared > 0 ? 1 / Math.sqrt(queryNormSquared) : 0,
+                    limit: Math.max(1, Number(config.limit) || 72),
+                    minSimilarity: Number.isFinite(config.minSimilarity) ? config.minSimilarity : 0.42,
+                    baseline: Number.isFinite(config.baseline) ? config.baseline
+                        : (Number.isFinite(data.baseline) ? data.baseline : 0.30),
+                    bestByCard: new Map(),
+                    nextFirstSeenOrdinal: 0
+                };
+            });
+            if (!queryStates.length) {
+                self.postMessage({ type: 'result', requestId: data.requestId, results: [], resultsByQuery: [] });
+                return;
+            }
+
+            const excludeKey = String(data.excludeKey || '');
+            const dots = new Float64Array(queryStates.length);
+            for (const chunk of indexChunks) {
+                if (Number.isFinite(data.generation) && data.generation < latestGeneration) {
+                    self.postMessage({ type: 'result', requestId: data.requestId, results: [], resultsByQuery: [], cancelled: true });
+                    return;
+                }
+                for (let i = 0; i < chunk.count; i++) {
+                    if ((i & 2047) === 0 && Number.isFinite(data.generation) && data.generation < latestGeneration) {
+                        self.postMessage({ type: 'result', requestId: data.requestId, results: [], resultsByQuery: [], cancelled: true });
+                        return;
+                    }
+                    const name = chunk.names[i] || '';
+                    if (!name) continue;
+                    const normalizedName = chunk.normalizedNames?.[i] || normalizeCardName(name);
+                    if (!normalizedName || normalizedName === excludeKey) continue;
+
+                    const vectorOffset = i * dim;
+                    let inverseNorm = chunk.vectorInverseNorms?.[i] || 0;
+                    if (!(inverseNorm > 0)) {
+                        const normSquared = chunk.vectorNormSquares?.[i] || 0;
+                        inverseNorm = normSquared > 0 ? 1 / Math.sqrt(normSquared) : 0;
+                    }
+
+                    // Read each indexed vector in one dimension-outer pass. Per-query dot products
+                    // retain their original component accumulation order and remain independent.
+                    dots.fill(0);
+                    for (let j = 0; j < dim; j++) {
+                        const component = chunk.vectors[vectorOffset + j];
+                        for (let queryIndex = 0; queryIndex < queryStates.length; queryIndex++) {
+                            dots[queryIndex] += queryStates[queryIndex].query[j] * component;
+                        }
+                    }
+
+                    for (let queryIndex = 0; queryIndex < queryStates.length; queryIndex++) {
+                        const state = queryStates[queryIndex];
+                        const rawCos = state.queryInverseNorm > 0 && inverseNorm > 0
+                            ? dots[queryIndex] * state.queryInverseNorm * inverseNorm
+                            : 0;
+                        const calibrated = Math.max(0, Math.min(1,
+                            (rawCos - state.baseline) / Math.max(0.05, 1 - state.baseline)
+                        ));
+                        if (calibrated < state.minSimilarity) continue;
+
+                        const previous = state.bestByCard.get(normalizedName);
+                        if (!previous || calibrated > previous.similarity) {
+                            state.bestByCard.set(normalizedName, {
+                                name,
+                                id: chunk.ids?.[i] || previous?.id || null,
+                                similarity: calibrated,
+                                firstSeenOrdinal: previous?.firstSeenOrdinal ?? state.nextFirstSeenOrdinal++
+                            });
+                        }
+                    }
+                }
+            }
+
+            const resultsByQuery = queryStates.map(state => {
+                const topCandidates = [];
+                for (const item of state.bestByCard.values()) heapPushTop(topCandidates, item, state.limit);
+                topCandidates.sort((a, b) =>
+                    b.similarity - a.similarity || a.firstSeenOrdinal - b.firstSeenOrdinal
+                );
+                return topCandidates.map(({ firstSeenOrdinal, ...item }) => item);
+            });
+            self.postMessage({ type: 'result', requestId: data.requestId, results: [], resultsByQuery });
+            return;
+        }
+
+        if (data.type !== 'query') return;
 
         const query = new Float32Array(data.queryBuffer);
-        const dim = indexDim;
         let queryNormSquared = 0;
         for (let i = 0; i < dim; i++) {
             const q = Number(query[i]) || 0;
@@ -495,7 +589,7 @@ self.onmessage = async function(event) {
     } catch (error) {
         const message = error?.message || String(error);
         const type = data.type === 'init' ? 'init-error'
-            : data.type === 'query' ? 'query-error'
+            : ['query', 'query-batch'].includes(data.type) ? 'query-error'
             : 'load-error';
         self.postMessage({ type, requestId: data.requestId, error: message });
     }

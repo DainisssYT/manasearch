@@ -178,10 +178,14 @@ check('binary loading and semantic nearest-neighbour search use the dedicated wo
   assert.match(searchWorker, /data\.type === 'load-cards'/);
   assert.match(searchWorker, /data\.type === 'load-semantic-index'/);
   assert.match(searchWorker, /data\.type !== 'query'/);
+  assert.match(searchWorker, /data\.type === 'query-batch'/);
+  assert.match(app, /findFullSemanticMatchesBatch/);
   assert.match(searchWorker, /vectorInverseNorms/);
   assert.match(searchWorker, /heapPushTop/);
   assert.match(searchWorker, /firstSeenOrdinal/);
   assert.match(searchWorker, /dot \+= query\[j\] \* chunk\.vectors\[vectorOffset \+ j\]/);
+  assert.match(searchWorker, /dots\[queryIndex\] \+= queryStates\[queryIndex\]\.query\[j\] \* component/);
+  assert.match(app, /findFullSemanticMatchesBatch\(index, queryJobs, currentSourceCard\.name\)/);
   assert.doesNotMatch(searchWorker, /Array\.from\(bestByCard\.values\(\)\)\s*\.sort/);
 });
 check('Service Worker persists the two static binary assets with Cache API', () => {

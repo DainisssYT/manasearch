@@ -171,3 +171,86 @@ test('semantic bounded top-K matches exhaustive stable ranking across chunks and
   });
   assert.deepEqual(actual, expected);
 });
+
+
+test('batched semantic scan equals independent scans for all query views', async () => {
+  const source = await readFile(new URL('../semantic-search-worker.js', import.meta.url), 'utf8');
+  const dim = 4;
+  const makeChunks = () => {
+    const ranges = [[0, 23], [23, 57], [57, 91]];
+    const chunks = [];
+    for (const [start, end] of ranges) {
+      const names = [], normalizedNames = [], ids = [];
+      const vectors = new Int8Array((end - start) * dim);
+      const norms = new Float32Array(end - start);
+      for (let globalIndex = start; globalIndex < end; globalIndex++) {
+        const row = globalIndex - start;
+        const cardIndex = Math.floor(globalIndex / 3);
+        const ability = globalIndex % 3;
+        const name = 'Batch card ' + String(cardIndex).padStart(2, '0');
+        names.push(name);
+        normalizedNames.push(name.toLowerCase());
+        ids.push('batch-' + cardIndex);
+        const values = [
+          10 + ((cardIndex * 13 + ability * 17) % 115),
+          5 + ((cardIndex * 19 + ability * 11) % 120),
+          3 + ((cardIndex * 7 + ability * 23) % 100),
+          2 + ((cardIndex * 29 + ability * 5) % 90)
+        ];
+        for (let j = 0; j < dim; j++) vectors[row * dim + j] = values[j];
+        norms[row] = values.reduce((sum, value) => sum + value * value, 0);
+      }
+      chunks.push({
+        names, normalizedNames, ids, count: end - start,
+        buffer: vectors.buffer, byteOffset: 0, byteLength: vectors.byteLength,
+        normBuffer: norms.buffer
+      });
+    }
+    return chunks;
+  };
+  const makeWorker = () => {
+    const messages = [];
+    const self = { postMessage(message) { messages.push(message); } };
+    vm.runInNewContext(source, { self, console });
+    return { self, messages };
+  };
+  const configs = [
+    { query: [127, 0, 0, 0], limit: 13, minSimilarity: 0.28, baseline: 0.05 },
+    { query: [0, 127, 0, 0], limit: 19, minSimilarity: 0.32, baseline: 0.12 },
+    { query: [30, 45, 80, 110], limit: 11, minSimilarity: 0.25, baseline: 0.08 }
+  ];
+
+  const batchWorker = makeWorker();
+  await batchWorker.self.onmessage({ data: { type: 'init', dim, chunks: makeChunks() } });
+  await batchWorker.self.onmessage({ data: {
+    type: 'query-batch',
+    excludeKey: 'batch card 04',
+    generation: 1,
+    queries: configs.map(config => ({
+      queryBuffer: Float32Array.from(config.query).buffer,
+      limit: config.limit,
+      minSimilarity: config.minSimilarity,
+      baseline: config.baseline
+    }))
+  } });
+  const batchResult = batchWorker.messages.find(message => message.type === 'result' && Array.isArray(message.resultsByQuery));
+  assert.ok(batchResult, JSON.stringify(batchWorker.messages));
+
+  for (let queryIndex = 0; queryIndex < configs.length; queryIndex++) {
+    const singleWorker = makeWorker();
+    await singleWorker.self.onmessage({ data: { type: 'init', dim, chunks: makeChunks() } });
+    const config = configs[queryIndex];
+    await singleWorker.self.onmessage({ data: {
+      type: 'query',
+      queryBuffer: Float32Array.from(config.query).buffer,
+      excludeKey: 'batch card 04',
+      limit: config.limit,
+      minSimilarity: config.minSimilarity,
+      baseline: config.baseline,
+      generation: 1
+    } });
+    const singleResult = singleWorker.messages.find(message => message.type === 'result');
+    assert.ok(singleResult, JSON.stringify(singleWorker.messages));
+    assert.deepEqual(batchResult.resultsByQuery[queryIndex], singleResult.results);
+  }
+});
