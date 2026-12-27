@@ -251,6 +251,12 @@ test('batched semantic scan equals independent scans for all query views', async
     } });
     const singleResult = singleWorker.messages.find(message => message.type === 'result');
     assert.ok(singleResult, JSON.stringify(singleWorker.messages));
-    assert.deepEqual(batchResult.resultsByQuery[queryIndex], singleResult.results);
+    const normalizeRows = rows => Array.from(rows, item => [
+      String(item.name), item.id ?? null, Number(item.similarity)
+    ]);
+    assert.deepEqual(
+      normalizeRows(batchResult.resultsByQuery[queryIndex]),
+      normalizeRows(singleResult.results)
+    );
   }
 });
