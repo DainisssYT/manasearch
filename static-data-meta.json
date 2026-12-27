@@ -1,9 +1,9 @@
 {
   "builder_version": 6,
-  "generated_at": "2026-12-20T09:25:22.579Z",
-  "build_id": "2026-12-19T22:02:00.857+00:00|Xenova/all-MiniLM-L6-v2|6|shared-per-face-per-ability-token-verified-v3-context-deduplicated",
-  "oracle_cards_updated_at": "2026-12-19T22:02:00.857+00:00",
-  "oracle_cards_uri": "https://data.scryfall.io/oracle-cards/oracle-cards-20261219220200.jsonl.gz",
+  "generated_at": "2026-12-27T10:19:53.332Z",
+  "build_id": "2026-12-27T10:02:07.046+00:00|Xenova/all-MiniLM-L6-v2|6|shared-per-face-per-ability-token-verified-v3-context-deduplicated",
+  "oracle_cards_updated_at": "2026-12-27T10:02:07.046+00:00",
+  "oracle_cards_uri": "https://data.scryfall.io/oracle-cards/oracle-cards-20261227100207.jsonl.gz",
   "card_count": 39415,
   "semantic_document_count": 82574,
   "semantic_document_strategy": "shared-per-face-per-ability-token-verified-v3-context-deduplicated",
