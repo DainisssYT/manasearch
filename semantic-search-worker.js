@@ -447,13 +447,21 @@ self.onmessage = async function(event) {
                 if (!name) continue;
                 const normalizedName = chunk.normalizedNames?.[i] || normalizeCardName(name);
                 if (!normalizedName || normalizedName === excludeKey) continue;
-                const vector = chunk.vectors.subarray(i * dim, (i + 1) * dim);
+                const vectorOffset = i * dim;
                 let inverseNorm = chunk.vectorInverseNorms?.[i] || 0;
                 if (!(inverseNorm > 0)) {
                     const normSquared = chunk.vectorNormSquares?.[i] || 0;
                     inverseNorm = normSquared > 0 ? 1 / Math.sqrt(normSquared) : 0;
                 }
-                const rawCos = cosineSimilarityQuantized(query, vector, dim, queryInverseNorm, inverseNorm);
+                // Inline the quantized cosine dot product in this hot loop. Creating a
+                // subarray view and calling a helper once for every indexed ability adds
+                // avoidable per-row overhead across tens of thousands of vectors. Keep the
+                // exact same component order and normalization arithmetic for score parity.
+                let dot = 0;
+                for (let j = 0; j < dim; j++) dot += query[j] * chunk.vectors[vectorOffset + j];
+                const rawCos = queryInverseNorm > 0 && inverseNorm > 0
+                    ? dot * queryInverseNorm * inverseNorm
+                    : 0;
                 const calibrated = Math.max(0, Math.min(1, (rawCos - baseline) / Math.max(0.05, 1 - baseline)));
                 if (calibrated < minSimilarity) continue;
 
