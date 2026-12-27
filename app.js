@@ -1,6 +1,6 @@
-/* ManaSearch build 20261129-1636 */
+/* ManaSearch build 20261227-2235 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261129-1636';
+const MANASEARCH_APP_BUILD = '20261227-2235';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -18775,9 +18775,10 @@ async function searchStaticCardCorpus(queryText, options = {}) {
             }
         }
     }
-    const sortedScored = await sortManaArrayResponsively(scored,
-        (a, b) => b.score - a.score || String(a.card.name).localeCompare(String(b.card.name)));
-    return sortedScored.slice(0, limit).map(({ card, score }) => ({
+    const topScored = await selectTopManaArrayResponsively(scored,
+        (a, b) => b.score - a.score || String(a.card.name).localeCompare(String(b.card.name)),
+        limit);
+    return topScored.map(({ card, score }) => ({
         ...card,
         _localCorpusSimilarity: score,
         _semanticRetrievalSource: 'local-card-corpus'
@@ -19655,7 +19656,9 @@ const staticSemanticQueryStats = { workerQueries: 0, workerElapsedMs: 0, workerF
 
 function createSemanticSearchWorker() {
     if (typeof Worker !== 'function') throw new Error('Dedicated Web Workers are not supported in this browser.');
-    const worker = new Worker(new URL('./semantic-search-worker.js', import.meta.url), {
+    const workerUrl = new URL('./semantic-search-worker.js', import.meta.url);
+    workerUrl.searchParams.set('v', MANASEARCH_APP_BUILD);
+    const worker = new Worker(workerUrl, {
         name: 'ManaSearch data and semantic search'
     });
     worker.onmessage = event => {
@@ -19845,8 +19848,16 @@ async function findFullSemanticMatches(index, sourceVector, excludeName, limit =
             await yieldForManaSearchResponsiveness();
             if (cancelled()) throw createSearchCancellationError();
         }
-        const sortedBest = await sortManaArrayResponsively(Array.from(bestByCard.values()), (a, b) => b.similarity - a.similarity);
-        const output = sortedBest.slice(0, limit);
+        const fallbackCandidates = Array.from(bestByCard.values());
+        // Map insertion order is the old stable-sort tie order. Carry it explicitly so the
+        // bounded selector returns equivalent rankings at the result-limit boundary.
+        fallbackCandidates.forEach((item, index) => { item.triageIndex = index; });
+        const output = await selectTopManaArrayResponsively(
+            fallbackCandidates,
+            (a, b) => b.similarity - a.similarity,
+            limit
+        );
+        output.forEach(item => { delete item.triageIndex; });
         if (enteredFallback) {
             staticSemanticQueryStats.fallbackQueries++;
             staticSemanticQueryStats.fallbackElapsedMs += Math.max(0, getManaResponsivenessNow() - semanticQueryStartedAt);

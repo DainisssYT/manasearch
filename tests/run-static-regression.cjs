@@ -171,7 +171,8 @@ check('search can start when cards.bin is ready while the semantic index loads i
   assert.match(app, /Find Similar Cards will unlock as soon as cards\.bin is ready/);
 });
 check('binary loading and semantic nearest-neighbour search use the dedicated worker', () => {
-  assert.match(app, /new Worker\(new URL\('\.\/semantic-search-worker\.js', import\.meta\.url\)/);
+  assert.match(app, /workerUrl\.searchParams\.set\('v', MANASEARCH_APP_BUILD\)/);
+  assert.match(app, /new Worker\(workerUrl/);
   assert.match(app, /semanticWorkerRequest\('load-cards'/);
   assert.match(app, /semanticWorkerRequest\('load-semantic-index'/);
   assert.match(searchWorker, /data\.type === 'load-cards'/);
@@ -179,6 +180,9 @@ check('binary loading and semantic nearest-neighbour search use the dedicated wo
   assert.match(searchWorker, /data\.type !== 'query'/);
   assert.match(searchWorker, /vectorInverseNorms/);
   assert.match(searchWorker, /heapPushTop/);
+  assert.match(searchWorker, /firstSeenOrdinal/);
+  assert.match(searchWorker, /dot \+= query\[j\] \* chunk\.vectors\[vectorOffset \+ j\]/);
+  assert.doesNotMatch(searchWorker, /Array\.from\(bestByCard\.values\(\)\)\s*\.sort/);
 });
 check('Service Worker persists the two static binary assets with Cache API', () => {
   assert.match(app, /navigator\.serviceWorker\.register/);
@@ -188,6 +192,22 @@ check('Service Worker persists the two static binary assets with Cache API', () 
   assert.match(serviceWorker, /networkFirst/);
   assert.match(serviceWorker, /cacheFirst/);
 });
+check('full-corpus local and semantic fallback scans use bounded top-K output selection', () => {
+  const localStart = app.indexOf('async function searchStaticCardCorpus(');
+  const localEnd = app.indexOf('function extractLocalRetrievalAlternativesFromQuery(', localStart);
+  assert.ok(localStart >= 0 && localEnd > localStart, 'local full-corpus scan not found');
+  const localScan = app.slice(localStart, localEnd);
+  assert.match(localScan, /selectTopManaArrayResponsively\(scored/);
+  assert.doesNotMatch(localScan, /sortManaArrayResponsively\(scored/);
+
+  const semanticStart = app.indexOf('async function findFullSemanticMatches(');
+  const semanticEnd = app.indexOf('async function findFullSemanticExactMatches(', semanticStart);
+  assert.ok(semanticStart >= 0 && semanticEnd > semanticStart, 'semantic fallback scan not found');
+  const semanticFallback = app.slice(semanticStart, semanticEnd);
+  assert.match(semanticFallback, /selectTopManaArrayResponsively\(\s*fallbackCandidates/);
+  assert.doesNotMatch(semanticFallback, /sortManaArrayResponsively\(Array\.from\(bestByCard\.values\(\)\)/);
+});
+
 check('maximum displayed result pages default to three and cap only the presentation list', () => {
   assert.match(app, /maxResultPages: 3/);
   assert.match(app, /function getDisplayedResultPageLimit\(/);
