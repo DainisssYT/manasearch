@@ -46,6 +46,17 @@ jobs:
           node --check tests/run-performance-comparison.cjs
           node tests/run-performance-comparison.cjs
 
+      - name: Run semantic-worker load and query comparison on the real index
+        if: always()
+        env:
+          MANASEARCH_BENCHMARK_BASELINE: ${{ github.workspace }}/.benchmark/baseline
+          MANASEARCH_BENCHMARK_CANDIDATE: ${{ github.workspace }}
+          MANASEARCH_SEMANTIC_WORKER_RUNS: 3
+          MANASEARCH_SEMANTIC_WORKER_OUTPUT: ${{ github.workspace }}/semantic-worker-comparison.json
+        run: |
+          node --check tests/run-semantic-worker-performance-comparison.cjs
+          node tests/run-semantic-worker-performance-comparison.cjs
+
       - name: Upload paired performance and quality report
         if: always()
         uses: actions/upload-artifact@v6
@@ -54,5 +65,7 @@ jobs:
           path: |
             performance-comparison.json
             performance-comparison.md
+            semantic-worker-comparison.json
+            semantic-worker-comparison.md
           if-no-files-found: warn
           retention-days: 90

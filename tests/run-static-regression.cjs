@@ -20,6 +20,7 @@ const deployWorkflowPath = path.join(root, '.github', 'workflows', 'deploy-pages
 const browserRunnerPath = path.join(root, 'tests', 'run-browser-regression.cjs');
 const liveSearchBenchmarkRunnerPath = path.join(root, 'tests', 'run-live-search-benchmark.cjs');
 const liveSearchBenchmarkWorkflowPath = path.join(root, '.github', 'workflows', 'live-search-quality-benchmark.yml');
+const semanticWorkerPerformanceRunnerPath = path.join(root, 'tests', 'run-semantic-worker-performance-comparison.cjs');
 const inspectorPath = path.join(root, 'search-inspector.js');
 const inspectorCssPath = path.join(root, 'search-inspector.css');
 const app = fs.readFileSync(appPath, 'utf8');
@@ -31,6 +32,7 @@ const deployWorkflow = fs.readFileSync(deployWorkflowPath, 'utf8');
 const browserRunner = fs.readFileSync(browserRunnerPath, 'utf8');
 const liveSearchBenchmarkRunner = fs.readFileSync(liveSearchBenchmarkRunnerPath, 'utf8');
 const liveSearchBenchmarkWorkflow = fs.readFileSync(liveSearchBenchmarkWorkflowPath, 'utf8');
+const semanticWorkerPerformanceRunner = fs.readFileSync(semanticWorkerPerformanceRunnerPath, 'utf8');
 const inspector = fs.readFileSync(inspectorPath, 'utf8');
 const inspectorCss = fs.readFileSync(inspectorCssPath, 'utf8');
 const html = fs.readFileSync(htmlPath, 'utf8');
@@ -44,6 +46,9 @@ function check(name, fn) {
 check('app.js parses as a valid browser ES module (including reserved-word rules)', () => execFileSync(process.execPath, ['--check', '--input-type=module'], { input: app, stdio: ['pipe', 'pipe', 'pipe'] }));
 check('live-search benchmark runner parses as Node.js JavaScript', () => {
   execFileSync(process.execPath, ['--check', liveSearchBenchmarkRunnerPath], { stdio: ['pipe', 'pipe', 'pipe'] });
+});
+check('semantic-worker performance comparison runner parses as Node.js JavaScript', () => {
+  execFileSync(process.execPath, ['--check', semanticWorkerPerformanceRunnerPath], { stdio: ['pipe', 'pipe', 'pipe'] });
 });
 check('dedicated worker and service worker scripts parse as valid JavaScript', () => {
   execFileSync(process.execPath, ['--check'], { input: searchWorker, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -535,7 +540,18 @@ check('developer inspector observes the production pipeline without changing sco
   assert.match(liveSearchBenchmarkWorkflow, /MANASEARCH_COMPARISON_RUNS: 3/);
   assert.match(liveSearchBenchmarkWorkflow, /run-performance-comparison\.cjs/);
   assert.match(liveSearchBenchmarkWorkflow, /upload-artifact@v6/);
+  assert.match(liveSearchBenchmarkWorkflow, /run-semantic-worker-performance-comparison\\.cjs/);
+  assert.match(liveSearchBenchmarkWorkflow, /semantic-worker-comparison\\.json/);
+  assert.match(semanticWorkerPerformanceRunner, /semantic-index\\.bin/);
+  assert.match(searchWorker, /new Int8Array\\(buffer, namesEnd, vectorsBytes\\)/);
+  assert.match(searchWorker, /const vectorCopy = vectors\\.slice\\(\\)/);
 
+});
+
+check('semantic worker keeps the fetched vector region as a view instead of allocating a redundant full-size copy', () => {
+  assert.match(searchWorker, /new Int8Array\\(buffer, namesEnd, vectorsBytes\\)/);
+  assert.match(searchWorker, /const vectorCopy = vectors\\.slice\\(\\)/);
+  assert.doesNotMatch(searchWorker, /const vectorBuffer = buffer\\.slice\\(namesEnd, namesEnd \\+ vectorsBytes\\)/);
 });
 
 check('semantic worker response envelopes are normalized before array-based result merging', () => {
