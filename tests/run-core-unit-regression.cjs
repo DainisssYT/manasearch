@@ -494,6 +494,269 @@ test('mana profile similarity weighs actual output, land baseline, color options
   assert.ok(sandbox.doubleLandVsRock > 0.8, `two-mana land should remain related to one-mana rock after baseline adjustment, got ${sandbox.doubleLandVsRock}`);
 });
 
+
+test('strategic-role evidence separates battlefield reanimation from hand recursion and unrelated interaction', () => {
+  const evidence = extractFunction('calculateStrategicRoleEvidenceSimilarity');
+  const scorer = extractFunction('calculateStrategicRoleScore');
+  const sandbox = {};
+  vm.runInNewContext(`
+    const STRATEGIC_ROLE_GROUPS = {
+      graveyard_recursion: 'graveyard_recursion', single_target_removal: 'targeted_removal',
+      counterspell: 'stack_interaction', tutor: 'tutor', protection: 'protection',
+      fast_mana: 'acceleration', land_ramp: 'acceleration', spell_cost_reduction: 'cost_reduction'
+    };
+    const STRUCTURED_ROLE_SCORING_GROUPS = new Set([
+      'graveyard_recursion', 'targeted_removal', 'tutor', 'protection', 'acceleration', 'cost_reduction'
+    ]);
+    function roleFingerprintSimilarity() { return 0; }
+    ${evidence}
+    ${scorer}
+    const makeRole = (role, group, evidence) => ({
+      role, group, score: 0.88, anchors: ['rules-supported role'],
+      evidence: {
+        actions: [], resources: [], timing: [], repeatability: [], costs: [], restrictions: [],
+        searchScopes: [], searchDestinations: [], protectionMethods: [], protectionScopes: [], protectionTargets: [],
+        interactionMethods: [], interactionScopes: [], interactionTargets: [], interactionOutcomes: [],
+        recursionSources: [], recursionDestinations: [], recursionObjects: [], recursionMethods: [],
+        costReductionScopes: [], costReductionAmounts: [], costReductionPayments: [], costReductionControllers: [], costReductionModes: [],
+        ...evidence
+      }
+    });
+    const reanimate = makeRole('graveyard_recursion', 'graveyard_recursion', {
+      actions: ['reanimate'], resources: ['cards'], recursionSources: ['graveyard'],
+      recursionDestinations: ['battlefield'], recursionObjects: ['creature'],
+      recursionMethods: ['battlefield-reanimation'], repeatability: [{ group: 'single_use', kind: 'one_shot' }]
+    });
+    const battlefieldTwin = makeRole('graveyard_recursion', 'graveyard_recursion', {
+      actions: ['reanimate'], resources: ['cards'], recursionSources: ['graveyard'],
+      recursionDestinations: ['battlefield'], recursionObjects: ['creature'],
+      recursionMethods: ['battlefield-reanimation'], repeatability: [{ group: 'single_use', kind: 'one_shot' }]
+    });
+    const handRecovery = makeRole('graveyard_recursion', 'graveyard_recursion', {
+      actions: ['recursion'], resources: ['cards'], recursionSources: ['graveyard'],
+      recursionDestinations: ['hand'], recursionObjects: ['card'],
+      recursionMethods: ['hand-recursion'], repeatability: [{ group: 'single_use', kind: 'one_shot' }]
+    });
+    const removal = makeRole('single_target_removal', 'targeted_removal', {
+      actions: ['removal'], resources: ['permanents'], interactionMethods: ['exile'],
+      interactionScopes: ['single'], interactionTargets: ['creature'], interactionOutcomes: ['exile']
+    });
+    const destroyRemoval = makeRole('single_target_removal', 'targeted_removal', {
+      actions: ['removal'], resources: ['permanents'], interactionMethods: ['destroy'],
+      interactionScopes: ['single'], interactionTargets: ['creature'], interactionOutcomes: ['graveyard']
+    });
+    const counter = makeRole('counterspell', 'stack_interaction', {
+      actions: ['counter'], resources: ['spells'], interactionMethods: ['counter'],
+      interactionScopes: ['single'], interactionTargets: ['spell'], interactionOutcomes: ['stack']
+    });
+    const tutor = makeRole('tutor', 'tutor', {
+      actions: ['library_card_selection'], resources: ['cards'],
+      searchScopes: ['creature-card'], searchDestinations: ['hand']
+    });
+    const sameTutor = makeRole('tutor', 'tutor', {
+      actions: ['library_card_selection'], resources: ['cards'],
+      searchScopes: ['creature-card'], searchDestinations: ['hand']
+    });
+    const broadTutor = makeRole('tutor', 'tutor', {
+      actions: ['library_card_selection'], resources: ['cards'],
+      searchScopes: ['instant-card'], searchDestinations: ['battlefield']
+    });
+    const shield = makeRole('protection', 'protection', {
+      actions: ['protection_effect'], resources: ['permanents'],
+      protectionMethods: ['indestructible'], protectionScopes: ['board'], protectionTargets: ['creature']
+    });
+    const sameShield = makeRole('protection', 'protection', {
+      actions: ['protection_effect'], resources: ['permanents'],
+      protectionMethods: ['indestructible'], protectionScopes: ['board'], protectionTargets: ['creature']
+    });
+    const differentShield = makeRole('protection', 'protection', {
+      actions: ['protection_effect'], resources: ['permanents'],
+      protectionMethods: ['hexproof'], protectionScopes: ['single'], protectionTargets: ['creature']
+    });
+    const fastMana = makeRole('fast_mana', 'acceleration', {
+      actions: ['mana_ability'], resources: ['mana'],
+      repeatability: [{ group: 'repeatable_engine', kind: 'repeatable_activation' }],
+      costs: [{ kind: 'activation', parts: ['tap'] }]
+    });
+    const landRamp = makeRole('land_ramp', 'acceleration', {
+      actions: ['ramp_tutor'], resources: ['lands', 'mana'],
+      repeatability: [{ group: 'single_use', kind: 'one_shot' }], costs: []
+    });
+    const grandArbiter = makeRole('spell_cost_reduction', 'cost_reduction', {
+      actions: ['spell_cost_reduction'], resources: ['mana'],
+      costReductionScopes: ['white', 'blue'], costReductionAmounts: [1],
+      costReductionPayments: ['generic:1'], costReductionControllers: ['you'], costReductionModes: ['static']
+    });
+    const pearlMedallion = makeRole('spell_cost_reduction', 'cost_reduction', {
+      actions: ['cost_reduction'], resources: ['mana'],
+      costReductionScopes: ['white'], costReductionAmounts: [1],
+      costReductionPayments: ['generic:1'], costReductionControllers: ['you'], costReductionModes: ['static']
+    });
+    const sapphireMedallion = makeRole('spell_cost_reduction', 'cost_reduction', {
+      actions: ['spell_cost_reduction'], resources: ['mana'],
+      costReductionScopes: ['blue'], costReductionAmounts: [1],
+      costReductionPayments: ['generic:1'], costReductionControllers: ['you'], costReductionModes: ['static']
+    });
+    const universalReducer = makeRole('spell_cost_reduction', 'cost_reduction', {
+      actions: ['spell_cost_reduction'], resources: ['mana'],
+      costReductionScopes: ['all-spells'], costReductionAmounts: [1],
+      costReductionPayments: ['generic:1'], costReductionControllers: ['you'], costReductionModes: ['static']
+    });
+    const offColourReducer = makeRole('spell_cost_reduction', 'cost_reduction', {
+      actions: ['spell_cost_reduction'], resources: ['mana'],
+      costReductionScopes: ['red'], costReductionAmounts: [1],
+      costReductionPayments: ['generic:1'], costReductionControllers: ['you'], costReductionModes: ['static']
+    });
+    this.result = {
+      reanimationTwin: calculateStrategicRoleScore([reanimate], [battlefieldTwin]),
+      handRecursion: calculateStrategicRoleScore([reanimate], [handRecovery]),
+      removalVsDestroy: calculateStrategicRoleScore([removal], [destroyRemoval]),
+      removalVsCounter: calculateStrategicRoleScore([removal], [counter]),
+      tutorSame: calculateStrategicRoleScore([tutor], [sameTutor]),
+      tutorMismatch: calculateStrategicRoleScore([tutor], [broadTutor]),
+      protectionSame: calculateStrategicRoleScore([shield], [sameShield]),
+      protectionMismatch: calculateStrategicRoleScore([shield], [differentShield]),
+      manaCrossMethod: calculateStrategicRoleScore([fastMana], [landRamp]),
+      costReductionWhite: calculateStrategicRoleScore([grandArbiter], [pearlMedallion]),
+      costReductionBlue: calculateStrategicRoleScore([grandArbiter], [sapphireMedallion]),
+      costReductionUniversal: calculateStrategicRoleScore([grandArbiter], [universalReducer]),
+      costReductionOffColour: calculateStrategicRoleScore([grandArbiter], [offColourReducer]),
+      costReductionAbsent: calculateStrategicRoleScore([grandArbiter], [])
+    };
+  `, sandbox);
+  assert.ok(sandbox.result.reanimationTwin > sandbox.result.handRecursion + 0.05,
+    'graveyard-to-battlefield reanimation must outrank graveyard-to-hand recovery');
+  assert.ok(sandbox.result.removalVsDestroy > sandbox.result.removalVsCounter,
+    'destroy/exile removal may remain related, but stack interaction must not gain a removal-role score');
+  assert.equal(sandbox.result.removalVsCounter, 0);
+  assert.ok(sandbox.result.tutorSame > sandbox.result.tutorMismatch,
+    'tutor scope and destination must remain part of role similarity');
+  assert.ok(sandbox.result.protectionSame > sandbox.result.protectionMismatch,
+    'protection method and target scope must remain part of role similarity');
+  assert.ok(sandbox.result.manaCrossMethod > 0.45,
+    'mana creatures and land-ramp methods should retain a cross-method acceleration relationship');
+  assert.ok(sandbox.result.costReductionWhite > 0.65 && sandbox.result.costReductionBlue > 0.65,
+    'colour-specific spell reducers must match the corresponding scopes of a multi-colour reducer');
+  assert.ok(sandbox.result.costReductionWhite > sandbox.result.costReductionOffColour,
+    'a matching spell-colour restriction must outrank an unrelated colour restriction');
+  assert.ok(sandbox.result.costReductionUniversal > sandbox.result.costReductionOffColour,
+    'an unrestricted spell reducer remains a useful alternative to a mismatched colour-only reducer');
+  assert.equal(sandbox.result.costReductionAbsent, 0,
+    'a candidate without a parsed cost-reduction role must not receive a role score');
+});
+
+test('spell cost-reduction descriptors preserve scope and ignore cost-increasing effects', () => {
+  const descriptor = extractFunction('getStrategicCostReductionDescriptor');
+  const sandbox = {};
+  vm.runInNewContext(`
+    ${descriptor}
+    const makeReduction = (scope, raw) => ({
+      canonical: { function: 'cost_reduction', params: {} },
+      restriction: scope ? [scope] : [],
+      controller: 'you',
+      amount: 1,
+      manaCost: '{1}',
+      isStatic: true,
+      raw
+    });
+    const opponentTax = {
+      canonical: { function: 'cost_increase', params: {} },
+      restriction: [],
+      amount: 1,
+      manaCost: '{1}',
+      raw: 'Spells your opponents cast cost {1} more to cast.'
+    };
+    this.result = {
+      grandArbiter: getStrategicCostReductionDescriptor([
+        makeReduction('white', 'White spells you cast cost {1} less to cast.'),
+        makeReduction('blue', 'Blue spells you cast cost {1} less to cast.'),
+        opponentTax
+      ]),
+      pearlMedallion: getStrategicCostReductionDescriptor([
+        makeReduction('white', 'White spells you cast cost {1} less to cast.')
+      ]),
+      universalReducer: getStrategicCostReductionDescriptor([
+        makeReduction('', 'Spells you cast cost {1} less to cast.')
+      ]),
+      taxOnly: getStrategicCostReductionDescriptor([opponentTax])
+    };
+  `, sandbox);
+  const observed = JSON.parse(JSON.stringify(sandbox.result));
+  assert.deepEqual(observed.grandArbiter.scopes, ['blue', 'white']);
+  assert.deepEqual(observed.grandArbiter.amounts, [1]);
+  assert.deepEqual(observed.grandArbiter.payments, ['generic:1']);
+  assert.deepEqual(observed.grandArbiter.controllers, ['you']);
+  assert.deepEqual(observed.grandArbiter.modes, ['static']);
+  assert.deepEqual(observed.pearlMedallion.scopes, ['white']);
+  assert.deepEqual(observed.universalReducer.scopes, ['all-spells']);
+  assert.deepEqual(observed.taxOnly, {
+    scopes: [], amounts: [], payments: [], controllers: [], modes: []
+  });
+});
+
+
+test('Flexible numeric highlights prefer closer fixed quantities without filtering alternatives', () => {
+  const blocks = [
+    extractFunction('highlightQuantitySimilarity'),
+    extractFunction('scoreHighlightEffectMatch'),
+    extractFunction('getFlexibleHighlightQuantityValues')
+  ].join('\n');
+  const sandbox = {
+    highlightTargetSimilarity: () => 1,
+    highlightRestrictionSimilarity: () => 1,
+    hasActiveHighlightAspects: () => false,
+    highlightRelationshipSimilarity: () => 1
+  };
+  vm.runInNewContext(`
+    ${blocks}
+    const source = {
+      canonical: { function: 'direct_damage', outcome: 'damage' },
+      action: 'damage',
+      object: 'damage',
+      targetProfile: {},
+      restriction: [],
+      quantityProfile: { kind: 'fixed', value: 3 }
+    };
+    const candidateScore = (amount, mode = 'variable') => scoreHighlightEffectMatch(source, {
+      canonical: source.canonical,
+      action: 'damage',
+      object: 'damage',
+      targetProfile: {},
+      restriction: [],
+      quantityProfile: { kind: 'fixed', value: amount }
+    }, mode);
+    this.result = {
+      exactAmount: candidateScore(3),
+      nearbyAmount: candidateScore(4),
+      distantAmount: candidateScore(1),
+      distantExactMode: candidateScore(1, 'exact'),
+      relationMismatch: highlightQuantitySimilarity(
+        { kind: 'fixed', value: 3, relation: 'for_each' },
+        { kind: 'fixed', value: 4, relation: 'equal_to' },
+        'variable'
+      ),
+      unknownAmount: candidateScore(null)
+    };
+  `, sandbox);
+  assert.ok(sandbox.result.exactAmount > sandbox.result.nearbyAmount,
+    'an exact numeric match should rank above a nearby Flexible amount');
+  assert.ok(sandbox.result.nearbyAmount > sandbox.result.distantAmount,
+    'a nearby amount should rank above a more distant Flexible amount');
+  assert.ok(sandbox.result.distantAmount > 0.90,
+    'Flexible amount differences must remain eligible as strong mechanical alternatives');
+  assert.ok(sandbox.result.distantAmount > sandbox.result.distantExactMode,
+    'Flexible mode must remain more permissive than Exact mode');
+  assert.equal(sandbox.result.relationMismatch, 0.45,
+    'different quantity relationships must retain their existing penalty');
+  assert.equal(sandbox.result.unknownAmount, sandbox.result.exactAmount,
+    'unknown quantities must not be fabricated into a numeric mismatch');
+  const selectedValues = sandbox.getFlexibleHighlightQuantityValues({
+    variableTexts: ['3 damage', 'three cards', 'up to 4 creatures', 'X damage', 'one or more tokens']
+  });
+  assert.deepEqual(Array.from(selectedValues), [3],
+    'only explicitly fixed numeric Flexible selections should activate cross-card quantity ranking');
+});
+
 const failed = cases.filter(c => !c.pass);
 for (const c of cases) console.log(`${c.pass ? 'PASS' : 'FAIL'} ${c.name}${c.error ? ` — ${c.error}` : ''}`);
 console.log(`\nCore mechanical unit checks: ${cases.length - failed.length}/${cases.length} passed.`);
