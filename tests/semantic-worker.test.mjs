@@ -80,3 +80,181 @@ test('semantic baseline calibration samples across the entire ability index', as
   const calibrated = self.__calibrateSemanticBaseline(vectors, count, dim, norms);
   assert.ok(calibrated < 0.52, 'baseline should not be pinned by the first 96 duplicate-like rows');
 });
+
+
+test('semantic bounded top-K matches exhaustive stable ranking across chunks and duplicate ability rows', async () => {
+  const source = await readFile(new URL('../semantic-search-worker.js', import.meta.url), 'utf8');
+  const messages = [];
+  const self = { postMessage(message) { messages.push(message); } };
+  vm.runInNewContext(source, { self, console });
+
+  const dim = 3;
+  const totalRows = 360;
+  const ranges = [[0, 119], [119, 238], [238, 360]];
+  const chunks = [];
+  const referenceRows = [];
+
+  for (const [start, end] of ranges) {
+    const names = [];
+    const normalizedNames = [];
+    const ids = [];
+    const vectors = new Int8Array((end - start) * dim);
+    const norms = new Float32Array(end - start);
+    for (let globalIndex = start; globalIndex < end; globalIndex++) {
+      const row = globalIndex - start;
+      const cardIndex = Math.floor(globalIndex / 4);
+      const abilityIndex = globalIndex % 4;
+      const name = `Card ${String(cardIndex).padStart(3, '0')}`;
+      names.push(name);
+      normalizedNames.push(name.toLowerCase());
+      ids.push(`oracle-${cardIndex}`);
+
+      // Three distinct cards deliberately share an exact vector to exercise stable ties.
+      const tied = [3, 20, 37].includes(cardIndex);
+      const x = tied ? 90 : 30 + ((cardIndex * 17 + abilityIndex * 13) % 98);
+      const y = tied ? 60 : (cardIndex * 19 + abilityIndex * 7) % 105;
+      const z = tied ? 0 : (cardIndex * 23 + abilityIndex * 11) % 80;
+      const offset = row * dim;
+      vectors[offset] = x;
+      vectors[offset + 1] = y;
+      vectors[offset + 2] = z;
+      norms[row] = x * x + y * y + z * z;
+      referenceRows.push({
+        name, normalizedName: name.toLowerCase(), id: `oracle-${cardIndex}`,
+        x, y, z, normSquared: norms[row]
+      });
+    }
+    chunks.push({
+      names, normalizedNames, ids,
+      buffer: vectors.buffer, byteOffset: 0, byteLength: vectors.byteLength,
+      normBuffer: norms.buffer, count: end - start
+    });
+  }
+
+  await self.onmessage({ data: { type: 'init', dim, chunks } });
+  const limit = 17;
+  const minSimilarity = 0.25;
+  const baseline = 0.05;
+  const query = Float32Array.from([127, 0, 0]);
+  await self.onmessage({ data: {
+    type: 'query',
+    queryBuffer: query.buffer,
+    limit,
+    minSimilarity,
+    baseline,
+    generation: 1
+  } });
+
+  const bestByCard = new Map();
+  const queryInverseNorm = 1 / Math.sqrt(127 * 127);
+  for (const row of referenceRows) {
+    const inverseNorm = Math.fround(1 / Math.sqrt(row.normSquared));
+    const dot = 127 * row.x;
+    const rawCos = dot * queryInverseNorm * inverseNorm;
+    const similarity = Math.max(0, Math.min(1, (rawCos - baseline) / Math.max(0.05, 1 - baseline)));
+    if (similarity < minSimilarity) continue;
+    const previous = bestByCard.get(row.normalizedName);
+    if (!previous || similarity > previous.similarity) {
+      bestByCard.set(row.normalizedName, { name: row.name, id: row.id, similarity });
+    }
+  }
+  const expected = Array.from(bestByCard.values())
+    .sort((a, b) => b.similarity - a.similarity)
+    .slice(0, limit)
+    .map(item => [item.name, item.id, item.similarity]);
+
+  const result = messages.find(message => message.type === 'result');
+  assert.ok(result, JSON.stringify(messages));
+  const actual = Array.from(result.results, item => {
+    assert.equal(Object.prototype.hasOwnProperty.call(item, 'firstSeenOrdinal'), false);
+    return [item.name, item.id, item.similarity];
+  });
+  assert.deepEqual(actual, expected);
+});
+
+
+test('semantic index worker retains a zero-copy vector view and transfers one independent copy', async () => {
+  const source = await readFile(new URL('../semantic-search-worker.js', import.meta.url), 'utf8');
+  const dim = 4;
+  const names = ['Alpha Card', 'Beta Card', 'Gamma Card', 'Delta Card'];
+  const encoder = new TextEncoder();
+  const encodedNames = names.map(name => encoder.encode(name));
+  const namesBytes = encodedNames.reduce((sum, bytes) => sum + 2 + bytes.length, 0);
+  const vectorsBytes = names.length * dim;
+  const namesEnd = 32 + namesBytes;
+  const buffer = new ArrayBuffer(namesEnd + vectorsBytes);
+  const bytes = new Uint8Array(buffer);
+  bytes.set(encoder.encode('MSIDX1'), 0);
+  const header = new DataView(buffer);
+  header.setUint32(8, 1, true);
+  header.setUint32(12, dim, true);
+  header.setUint32(16, names.length, true);
+  header.setUint32(20, namesBytes, true);
+  header.setUint32(24, vectorsBytes, true);
+
+  let cursor = 32;
+  for (const encoded of encodedNames) {
+    header.setUint16(cursor, encoded.length, true);
+    cursor += 2;
+    bytes.set(encoded, cursor);
+    cursor += encoded.length;
+  }
+  assert.equal(cursor, namesEnd);
+
+  const expectedVectors = [
+    127, 0, 0, 0,
+    0, 127, 0, 0,
+    0, 0, 127, 0,
+    0, 0, 0, 127
+  ];
+  bytes.set(expectedVectors, namesEnd);
+
+  const messages = [];
+  const self = {
+    location: { href: 'https://example.test/semantic-search-worker.js' },
+    postMessage(message, transfer = []) {
+      messages.push(structuredClone(message, { transfer }));
+    }
+  };
+  const fetch = async () => ({
+    ok: true,
+    arrayBuffer: async () => buffer
+  });
+  const sandbox = {
+    self,
+    fetch,
+    AbortController: null,
+    TextDecoder,
+    TextEncoder,
+    URL,
+    ArrayBuffer,
+    Uint8Array,
+    Int8Array,
+    Float32Array,
+    DataView,
+    structuredClone,
+    console
+  };
+  vm.runInNewContext(
+    source + '\nself.__readRetainedSemanticVectors = () => indexChunks[0].vectors;',
+    sandbox
+  );
+
+  await self.onmessage({ data: {
+    type: 'load-semantic-index',
+    requestId: 7,
+    url: 'https://example.test/semantic-index.bin',
+    timeoutMs: 1000,
+    cacheMode: 'force-cache'
+  } });
+
+  const ready = messages.find(message => message.type === 'semantic-ready');
+  assert.ok(ready, JSON.stringify(messages));
+  const retained = vm.runInNewContext('self.__readRetainedSemanticVectors()', sandbox);
+  assert.equal(retained.buffer, buffer, 'worker vectors must remain a view into the fetched file buffer');
+  assert.equal(retained.byteOffset, namesEnd, 'worker vector view must begin after the card-name table');
+  assert.equal(retained.byteLength, vectorsBytes);
+  assert.notEqual(ready.vectorBuffer, buffer, 'the page still receives its own transferable vector copy');
+  assert.equal(ready.vectorBuffer.byteLength, vectorsBytes);
+  assert.deepEqual(Array.from(new Uint8Array(ready.vectorBuffer)), expectedVectors);
+});

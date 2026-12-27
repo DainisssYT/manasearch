@@ -1,41 +1,71 @@
-name: ManaSearch Live Search Quality Benchmark
+name: ManaSearch Paired Performance Comparison
 
 on:
-  push:
-    branches: [feature/search-debug-inspector]
   pull_request:
     branches: [main]
-  workflow_dispatch:
 
 concurrency:
-  group: live-search-quality-${{ github.ref }}
+  group: manasearch-paired-performance-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  live-search-quality:
+  compare:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - name: Check out repository
+      - name: Check out candidate revision
         uses: actions/checkout@v6
+
+      - name: Check out exact pre-optimization baseline
+        uses: actions/checkout@v6
+        with:
+          ref: 304f591ca0b45f92030eb2f5db9f22869e7d70d0
+          path: .benchmark/baseline
+
       - name: Set up Node.js
         uses: actions/setup-node@v6
         with:
           node-version: 24
+
       - name: Install Playwright
         run: npm install --no-save playwright@1.55.0
+
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
-      - name: Run 12-scenario production retrieval and ranking benchmark
-        run: node tests/run-live-search-benchmark.cjs
-      - name: Upload live-search quality report
+
+      - name: Run paired before-and-after benchmark (3 fresh runs per revision)
+        env:
+          MANASEARCH_BENCHMARK_BASELINE: ${{ github.workspace }}/.benchmark/baseline
+          MANASEARCH_BENCHMARK_CANDIDATE: ${{ github.workspace }}
+          MANASEARCH_COMPARISON_RUNS: 3
+          MANASEARCH_COMPARISON_OUTPUT: ${{ github.workspace }}/performance-comparison.json
+        run: |
+          node --check tests/run-performance-comparison.cjs
+          node tests/run-performance-comparison.cjs
+
+      - name: Run semantic-worker load and query comparison on the real index
+        if: always()
+        env:
+          MANASEARCH_BENCHMARK_BASELINE: ${{ github.workspace }}/.benchmark/baseline
+          MANASEARCH_BENCHMARK_CANDIDATE: ${{ github.workspace }}
+          MANASEARCH_SEMANTIC_WORKER_RUNS: 3
+          MANASEARCH_SEMANTIC_WORKER_OUTPUT: ${{ github.workspace }}/semantic-worker-comparison.json
+        run: |
+          node --check tests/run-semantic-worker-performance-comparison.cjs
+          node tests/run-semantic-worker-performance-comparison.cjs
+
+      - name: Upload paired performance and quality report
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: manasearch-live-search-quality-${{ github.sha }}
-          path: search-quality-benchmark.json
+          name: manasearch-paired-performance-${{ github.sha }}
+          path: |
+            performance-comparison.json
+            performance-comparison.md
+            semantic-worker-comparison.json
+            semantic-worker-comparison.md
           if-no-files-found: warn
-          retention-days: 30
+          retention-days: 90

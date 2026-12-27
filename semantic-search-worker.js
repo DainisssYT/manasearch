@@ -298,8 +298,10 @@ async function loadSemanticIndex(data) {
     // The source embeddings are normalized by the index builder before Int8 quantization.
     // Quantization slightly perturbs their norms, so cache each inverse norm once here. Each
     // subsequent nearest-neighbour query is only a dot product plus two multiplications.
-    const vectorBuffer = buffer.slice(namesEnd, namesEnd + vectorsBytes);
-    const vectors = new Int8Array(vectorBuffer);
+    // Retain a view into the fetched file. The single copy below is still needed for
+    // transfer to the main thread; avoiding this first full-vector copy cuts hydration
+    // allocation by one complete semantic-index vector table (~30 MiB).
+    const vectors = new Int8Array(buffer, namesEnd, vectorsBytes);
     const vectorNormSquares = new Float32Array(count);
     const vectorInverseNorms = new Float32Array(count);
     for (let row = 0; row < count; row++) {
@@ -341,10 +343,16 @@ function heapSwap(heap, a, b) {
     heap[a] = heap[b];
     heap[b] = value;
 }
+// The root is the worst retained result: lower similarity first, then later first-seen
+// candidates. This exactly preserves the previous stable full-sort ordering when scores tie.
+function isWorseTopCandidate(a, b) {
+    return a.similarity < b.similarity ||
+        (a.similarity === b.similarity && a.firstSeenOrdinal > b.firstSeenOrdinal);
+}
 function heapUp(heap, index) {
     while (index > 0) {
         const parent = Math.floor((index - 1) / 2);
-        if (heap[parent].similarity <= heap[index].similarity) break;
+        if (!isWorseTopCandidate(heap[index], heap[parent])) break;
         heapSwap(heap, parent, index);
         index = parent;
     }
@@ -353,12 +361,12 @@ function heapDown(heap, index) {
     while (true) {
         const left = index * 2 + 1;
         const right = left + 1;
-        let smallest = index;
-        if (left < heap.length && heap[left].similarity < heap[smallest].similarity) smallest = left;
-        if (right < heap.length && heap[right].similarity < heap[smallest].similarity) smallest = right;
-        if (smallest === index) break;
-        heapSwap(heap, smallest, index);
-        index = smallest;
+        let worst = index;
+        if (left < heap.length && isWorseTopCandidate(heap[left], heap[worst])) worst = left;
+        if (right < heap.length && isWorseTopCandidate(heap[right], heap[worst])) worst = right;
+        if (worst === index) break;
+        heapSwap(heap, worst, index);
+        index = worst;
     }
 }
 function heapPushTop(heap, item, cap) {
@@ -367,7 +375,7 @@ function heapPushTop(heap, item, cap) {
         heapUp(heap, heap.length - 1);
         return;
     }
-    if (item.similarity <= heap[0].similarity) return;
+    if (!isWorseTopCandidate(heap[0], item)) return;
     heap[0] = item;
     heapDown(heap, 0);
 }
@@ -432,6 +440,7 @@ self.onmessage = async function(event) {
         // Aggregate their strongest hit before limiting cards; otherwise a card with
         // many matching abilities can occupy most of the old row-level heap.
         const bestByCard = new Map();
+        let nextFirstSeenOrdinal = 0;
 
         for (const chunk of indexChunks) {
             if (Number.isFinite(data.generation) && data.generation < latestGeneration) {
@@ -447,13 +456,19 @@ self.onmessage = async function(event) {
                 if (!name) continue;
                 const normalizedName = chunk.normalizedNames?.[i] || normalizeCardName(name);
                 if (!normalizedName || normalizedName === excludeKey) continue;
-                const vector = chunk.vectors.subarray(i * dim, (i + 1) * dim);
+                const vectorOffset = i * dim;
                 let inverseNorm = chunk.vectorInverseNorms?.[i] || 0;
                 if (!(inverseNorm > 0)) {
                     const normSquared = chunk.vectorNormSquares?.[i] || 0;
                     inverseNorm = normSquared > 0 ? 1 / Math.sqrt(normSquared) : 0;
                 }
-                const rawCos = cosineSimilarityQuantized(query, vector, dim, queryInverseNorm, inverseNorm);
+                // Inline the quantized cosine dot product to avoid one temporary typed-array
+                // view and one helper call for every indexed ability row.
+                let dot = 0;
+                for (let j = 0; j < dim; j++) dot += query[j] * chunk.vectors[vectorOffset + j];
+                const rawCos = queryInverseNorm > 0 && inverseNorm > 0
+                    ? dot * queryInverseNorm * inverseNorm
+                    : 0;
                 const calibrated = Math.max(0, Math.min(1, (rawCos - baseline) / Math.max(0.05, 1 - baseline)));
                 if (calibrated < minSimilarity) continue;
 
@@ -462,15 +477,22 @@ self.onmessage = async function(event) {
                     bestByCard.set(normalizedName, {
                         name,
                         id: chunk.ids?.[i] || previous?.id || null,
-                        similarity: calibrated
+                        similarity: calibrated,
+                        firstSeenOrdinal: previous?.firstSeenOrdinal ?? nextFirstSeenOrdinal++
                     });
                 }
             }
         }
 
-        const results = Array.from(bestByCard.values())
-            .sort((a, b) => b.similarity - a.similarity)
-            .slice(0, limit);
+        // Keep only the best unique cards while preserving the previous stable tie order.
+        // This replaces O(U log U) final sorting with O(U log K), where K is the small
+        // result limit, without changing which documents are scanned or which rows qualify.
+        const topCandidates = [];
+        for (const item of bestByCard.values()) heapPushTop(topCandidates, item, limit);
+        topCandidates.sort((a, b) =>
+            b.similarity - a.similarity || a.firstSeenOrdinal - b.firstSeenOrdinal
+        );
+        const results = topCandidates.map(({ firstSeenOrdinal, ...item }) => item);
         self.postMessage({ type: 'result', requestId: data.requestId, results });
     } catch (error) {
         const message = error?.message || String(error);

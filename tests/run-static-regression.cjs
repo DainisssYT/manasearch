@@ -20,6 +20,7 @@ const deployWorkflowPath = path.join(root, '.github', 'workflows', 'deploy-pages
 const browserRunnerPath = path.join(root, 'tests', 'run-browser-regression.cjs');
 const liveSearchBenchmarkRunnerPath = path.join(root, 'tests', 'run-live-search-benchmark.cjs');
 const liveSearchBenchmarkWorkflowPath = path.join(root, '.github', 'workflows', 'live-search-quality-benchmark.yml');
+const semanticWorkerPerformanceRunnerPath = path.join(root, 'tests', 'run-semantic-worker-performance-comparison.cjs');
 const inspectorPath = path.join(root, 'search-inspector.js');
 const inspectorCssPath = path.join(root, 'search-inspector.css');
 const app = fs.readFileSync(appPath, 'utf8');
@@ -31,6 +32,7 @@ const deployWorkflow = fs.readFileSync(deployWorkflowPath, 'utf8');
 const browserRunner = fs.readFileSync(browserRunnerPath, 'utf8');
 const liveSearchBenchmarkRunner = fs.readFileSync(liveSearchBenchmarkRunnerPath, 'utf8');
 const liveSearchBenchmarkWorkflow = fs.readFileSync(liveSearchBenchmarkWorkflowPath, 'utf8');
+const semanticWorkerPerformanceRunner = fs.readFileSync(semanticWorkerPerformanceRunnerPath, 'utf8');
 const inspector = fs.readFileSync(inspectorPath, 'utf8');
 const inspectorCss = fs.readFileSync(inspectorCssPath, 'utf8');
 const html = fs.readFileSync(htmlPath, 'utf8');
@@ -44,6 +46,9 @@ function check(name, fn) {
 check('app.js parses as a valid browser ES module (including reserved-word rules)', () => execFileSync(process.execPath, ['--check', '--input-type=module'], { input: app, stdio: ['pipe', 'pipe', 'pipe'] }));
 check('live-search benchmark runner parses as Node.js JavaScript', () => {
   execFileSync(process.execPath, ['--check', liveSearchBenchmarkRunnerPath], { stdio: ['pipe', 'pipe', 'pipe'] });
+});
+check('semantic-worker performance comparison runner parses as Node.js JavaScript', () => {
+  execFileSync(process.execPath, ['--check', semanticWorkerPerformanceRunnerPath], { stdio: ['pipe', 'pipe', 'pipe'] });
 });
 check('dedicated worker and service worker scripts parse as valid JavaScript', () => {
   execFileSync(process.execPath, ['--check'], { input: searchWorker, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -171,7 +176,8 @@ check('search can start when cards.bin is ready while the semantic index loads i
   assert.match(app, /Find Similar Cards will unlock as soon as cards\.bin is ready/);
 });
 check('binary loading and semantic nearest-neighbour search use the dedicated worker', () => {
-  assert.match(app, /new Worker\(new URL\('\.\/semantic-search-worker\.js', import\.meta\.url\)/);
+  assert.match(app, /workerUrl\.searchParams\.set\('v', MANASEARCH_APP_BUILD\)/);
+  assert.match(app, /new Worker\(workerUrl/);
   assert.match(app, /semanticWorkerRequest\('load-cards'/);
   assert.match(app, /semanticWorkerRequest\('load-semantic-index'/);
   assert.match(searchWorker, /data\.type === 'load-cards'/);
@@ -179,6 +185,9 @@ check('binary loading and semantic nearest-neighbour search use the dedicated wo
   assert.match(searchWorker, /data\.type !== 'query'/);
   assert.match(searchWorker, /vectorInverseNorms/);
   assert.match(searchWorker, /heapPushTop/);
+  assert.match(searchWorker, /firstSeenOrdinal/);
+  assert.match(searchWorker, /dot \+= query\[j\] \* chunk\.vectors\[vectorOffset \+ j\]/);
+  assert.doesNotMatch(searchWorker, /Array\.from\(bestByCard\.values\(\)\)\s*\.sort/);
 });
 check('Service Worker persists the two static binary assets with Cache API', () => {
   assert.match(app, /navigator\.serviceWorker\.register/);
@@ -188,6 +197,22 @@ check('Service Worker persists the two static binary assets with Cache API', () 
   assert.match(serviceWorker, /networkFirst/);
   assert.match(serviceWorker, /cacheFirst/);
 });
+check('full-corpus local and semantic fallback scans use bounded top-K output selection', () => {
+  const localStart = app.indexOf('async function searchStaticCardCorpus(');
+  const localEnd = app.indexOf('function extractLocalRetrievalAlternativesFromQuery(', localStart);
+  assert.ok(localStart >= 0 && localEnd > localStart, 'local full-corpus scan not found');
+  const localScan = app.slice(localStart, localEnd);
+  assert.match(localScan, /selectTopManaArrayResponsively\(scored/);
+  assert.doesNotMatch(localScan, /sortManaArrayResponsively\(scored/);
+
+  const semanticStart = app.indexOf('async function findFullSemanticMatches(');
+  const semanticEnd = app.indexOf('async function findFullSemanticExactMatches(', semanticStart);
+  assert.ok(semanticStart >= 0 && semanticEnd > semanticStart, 'semantic fallback scan not found');
+  const semanticFallback = app.slice(semanticStart, semanticEnd);
+  assert.match(semanticFallback, /selectTopManaArrayResponsively\(\s*fallbackCandidates/);
+  assert.doesNotMatch(semanticFallback, /sortManaArrayResponsively\(Array\.from\(bestByCard\.values\(\)\)/);
+});
+
 check('maximum displayed result pages default to three and cap only the presentation list', () => {
   assert.match(app, /maxResultPages: 3/);
   assert.match(app, /function getDisplayedResultPageLimit\(/);
@@ -509,10 +534,24 @@ check('developer inspector observes the production pipeline without changing sco
   assert.match(liveSearchBenchmarkRunner, /semantic-index\.bin/);
   assert.match(liveSearchBenchmarkRunner, /manasearch-live-search-benchmark-v1/);
   assert.match(liveSearchBenchmarkRunner, /benchmarkFullyMeasured/);
-  assert.match(liveSearchBenchmarkWorkflow, /feature\/search-debug-inspector/);
-  assert.match(liveSearchBenchmarkWorkflow, /run-live-search-benchmark\.cjs/);
+  assert.match(liveSearchBenchmarkWorkflow, /name: ManaSearch Paired Performance Comparison/);
+  assert.match(liveSearchBenchmarkWorkflow, /ref: 304f591ca0b45f92030eb2f5db9f22869e7d70d0/);
+  assert.match(liveSearchBenchmarkWorkflow, /MANASEARCH_BENCHMARK_BASELINE/);
+  assert.match(liveSearchBenchmarkWorkflow, /MANASEARCH_COMPARISON_RUNS: 3/);
+  assert.match(liveSearchBenchmarkWorkflow, /run-performance-comparison\.cjs/);
   assert.match(liveSearchBenchmarkWorkflow, /upload-artifact@v6/);
+  assert.ok(liveSearchBenchmarkWorkflow.includes('run-semantic-worker-performance-comparison.cjs'));
+  assert.ok(liveSearchBenchmarkWorkflow.includes('semantic-worker-comparison.json'));
+  assert.ok(semanticWorkerPerformanceRunner.includes('semantic-index.bin'));
+  assert.ok(searchWorker.includes('new Int8Array(buffer, namesEnd, vectorsBytes)'));
+  assert.ok(searchWorker.includes('const vectorCopy = vectors.slice()'));
 
+});
+
+check('semantic worker keeps the fetched vector region as a view instead of allocating a redundant full-size copy', () => {
+  assert.ok(searchWorker.includes('new Int8Array(buffer, namesEnd, vectorsBytes)'));
+  assert.ok(searchWorker.includes('const vectorCopy = vectors.slice()'));
+  assert.ok(!searchWorker.includes('const vectorBuffer = buffer.slice(namesEnd, namesEnd + vectorsBytes)'));
 });
 
 check('semantic worker response envelopes are normalized before array-based result merging', () => {
