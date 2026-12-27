@@ -12755,11 +12755,19 @@ function buildHighlightIntentProfiles(highlights, sourceCard = currentSourceCard
             const normalizeSelectionPhrase = value => String(value || '').toLocaleLowerCase()
                 .replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
             const selectedPhrase = normalizeSelectionPhrase(highlight.text);
+            // A primary parsed effect can retain the complete compound clause in its raw
+            // text, while a secondary atom has only its own verb span. Prefer the narrowest
+            // source-atom match so selecting "lose 1 life" resolves to the life-loss atom rather
+            // than the enclosing draw effect whose raw clause happens to contain those words.
             const rawSourceMatch = selectedPhrase
-                ? recognizedEffects.find(effect => {
-                    const raw = normalizeSelectionPhrase(effect?.raw || effect?.text || '');
-                    return raw && (raw === selectedPhrase || raw.includes(selectedPhrase) || selectedPhrase.includes(raw));
-                })
+                ? recognizedEffects
+                    .map(effect => ({
+                        effect,
+                        raw: normalizeSelectionPhrase(effect?.raw || effect?.text || '')
+                    }))
+                    .filter(item => item.raw &&
+                        (item.raw === selectedPhrase || item.raw.includes(selectedPhrase) || selectedPhrase.includes(item.raw)))
+                    .sort((a, b) => a.raw.length - b.raw.length)[0]?.effect || null
                 : null;
             for (const selectedEffect of selectedEffects) {
                 let bestMatch = null;
