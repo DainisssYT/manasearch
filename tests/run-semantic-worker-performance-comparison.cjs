@@ -338,7 +338,7 @@ function markdown(report) {
     '## Run data',
     '',
     '| Revision | Run | Hydration | Four queries | Batched query set |',
-    '|---|---:|---:|---:|'
+    '|---|---:|---:|---:|---:|'
   ];
   for (const item of report.baseline.runs) rows.push('| Baseline | ' + item.repetition + ' | ' + round(item.loadMs) + ' ms | ' + round(item.querySetMs) + ' ms | — |');
   for (const item of report.candidate.runs) rows.push('| Candidate | ' + item.repetition + ' | ' + round(item.loadMs) + ' ms | ' + round(item.querySetMs) + ' ms | ' + round(item.batchQuerySetMs) + ' ms |');

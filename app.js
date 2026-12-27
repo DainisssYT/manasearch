@@ -19907,55 +19907,68 @@ async function findFullSemanticMatchesBatch(index, queryJobs, excludeName) {
     const owningSearchRequestId = searchRequestId;
     const cancelled = () => owningSearchRequestId !== searchRequestId;
     // Keep the payload-preserving benchmark path on the existing local scan. Live static-index
-    // searches use one worker message and one document traversal for all independent query views.
+    // searches use one worker message and one document traversal for each bounded group of views.
     if (index === benchmarkLocalOracleCorpus) {
         return Promise.all(jobs.map(job => findFullSemanticMatches(
             index, job.vector, excludeName, job.limit, job.threshold, false
         )));
     }
 
-    const startedAt = getManaResponsivenessNow();
-    try {
-        await runWhenIdle(() => ensureSemanticWorkerIndex(index), { timeout: 2500 });
+    // Each query retains its own candidate map. Keep groups small so a broad card with many
+    // ability views cannot multiply peak worker memory by the full 32-view query-plan limit.
+    const maxQueriesPerBatch = 4;
+    const combinedResults = [];
+    for (let offset = 0; offset < jobs.length; offset += maxQueriesPerBatch) {
+        const batchJobs = jobs.slice(offset, offset + maxQueriesPerBatch);
         if (cancelled()) return [];
-        const transfer = [];
-        const queries = jobs.map(job => {
-            const queryVector = job.vector instanceof Float32Array
-                ? new Float32Array(job.vector)
-                : Float32Array.from(job.vector);
-            transfer.push(queryVector.buffer);
-            return {
-                queryBuffer: queryVector.buffer,
-                limit: job.limit,
-                minSimilarity: job.threshold,
-                baseline: semanticCosineBaseline
-            };
-        });
-        const response = await semanticWorkerRequest('query-batch', {
-            queries,
-            excludeKey: getSemanticWorkerExcludeKey(excludeName),
-            generation: owningSearchRequestId
-        }, transfer);
-        if (cancelled()) return [];
-        const sets = Array.isArray(response?.resultsByQuery) ? response.resultsByQuery : null;
-        if (!sets || sets.length !== jobs.length) throw new Error('Semantic worker returned an incomplete batched response.');
-        staticSemanticQueryStats.workerQueries += jobs.length;
-        staticSemanticQueryStats.workerElapsedMs += Math.max(0, getManaResponsivenessNow() - startedAt);
-        return sets.map(items => Array.isArray(items) ? items : []);
-    } catch (workerError) {
-        staticSemanticQueryStats.workerFailures++;
-        if (cancelled()) return jobs.map(() => []);
-        console.info('[ManaSearch] Batched semantic worker unavailable; falling back to independent yielding scans:',
-            workerError?.message || workerError);
-        const fallbackStartedAt = getManaResponsivenessNow();
-        const results = await Promise.all(jobs.map(job => findFullSemanticMatches(
-            index, job.vector, excludeName, job.limit, job.threshold, false
-        )));
-        staticSemanticQueryStats.fallbackQueries += jobs.length;
-        staticSemanticQueryStats.fallbackElapsedMs += Math.max(0, getManaResponsivenessNow() - fallbackStartedAt);
-        return results;
+        const startedAt = getManaResponsivenessNow();
+        try {
+            await runWhenIdle(() => ensureSemanticWorkerIndex(index), { timeout: 2500 });
+            if (cancelled()) return [];
+            const transfer = [];
+            const queries = batchJobs.map(job => {
+                const queryVector = job.vector instanceof Float32Array
+                    ? new Float32Array(job.vector)
+                    : Float32Array.from(job.vector);
+                transfer.push(queryVector.buffer);
+                return {
+                    queryBuffer: queryVector.buffer,
+                    limit: job.limit,
+                    minSimilarity: job.threshold,
+                    baseline: semanticCosineBaseline
+                };
+            });
+            const response = await semanticWorkerRequest('query-batch', {
+                queries,
+                excludeKey: getSemanticWorkerExcludeKey(excludeName),
+                generation: owningSearchRequestId
+            }, transfer);
+            if (cancelled()) return [];
+            const sets = Array.isArray(response?.resultsByQuery) ? response.resultsByQuery : null;
+            if (!sets || sets.length !== batchJobs.length) {
+                throw new Error('Semantic worker returned an incomplete batched response.');
+            }
+            staticSemanticQueryStats.workerQueries += batchJobs.length;
+            staticSemanticQueryStats.workerElapsedMs += Math.max(0, getManaResponsivenessNow() - startedAt);
+            combinedResults.push(...sets.map(items => Array.isArray(items) ? items : []));
+        } catch (workerError) {
+            staticSemanticQueryStats.workerFailures++;
+            if (cancelled()) return [];
+            console.info('[ManaSearch] Batched semantic worker unavailable; falling back to independent yielding scans:',
+                workerError?.message || workerError);
+            // Once the worker path fails, avoid sending more requests to it. The fallback helper
+            // owns fallback query/time accounting, so this caller must not increment those stats.
+            const remainingJobs = jobs.slice(offset);
+            const fallbackResults = await Promise.all(remainingJobs.map(job => findFullSemanticMatches(
+                index, job.vector, excludeName, job.limit, job.threshold, false
+            )));
+            combinedResults.push(...fallbackResults);
+            return combinedResults;
+        }
     }
+    return combinedResults;
 }
+
 
 async function findFullSemanticExactMatches(index, highlights, excludeName, limit = 1024) {
     if (!index || !Array.isArray(highlights) || !highlights.length) return [];
