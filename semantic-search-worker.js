@@ -298,8 +298,9 @@ async function loadSemanticIndex(data) {
     // The source embeddings are normalized by the index builder before Int8 quantization.
     // Quantization slightly perturbs their norms, so cache each inverse norm once here. Each
     // subsequent nearest-neighbour query is only a dot product plus two multiplications.
-    const vectorBuffer = buffer.slice(namesEnd, namesEnd + vectorsBytes);
-    const vectors = new Int8Array(vectorBuffer);
+    // Keep worker storage as a view into the fetched file. Only the buffer sent to the
+    // main thread is copied; this avoids an extra full semantic-vector-table allocation.
+    const vectors = new Int8Array(buffer, namesEnd, vectorsBytes);
     const vectorNormSquares = new Float32Array(count);
     const vectorInverseNorms = new Float32Array(count);
     for (let row = 0; row < count; row++) {
