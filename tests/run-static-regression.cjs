@@ -186,7 +186,7 @@ check('binary loading and semantic nearest-neighbour search use the dedicated wo
   assert.match(searchWorker, /dot \+= query\[j\] \* chunk\.vectors\[vectorOffset \+ j\]/);
   assert.match(searchWorker, /dots\[queryIndex\] \+= queryStates\[queryIndex\]\.query\[j\] \* component/);
   assert.match(app, /findFullSemanticMatchesBatch\(index, queryJobs, currentSourceCard\.name\)/);
-  assert.match(app, /function offerLocalCorpusHit\(state, card, score, queries\)/);
+  assert.match(app, /const offerLocalCorpusHit = \(state, card, score, queries\) =>/);
   assert.match(app, /state\.hitOrdinal\+\+/);
   assert.match(app, /heap\.length < state\.cap/);
   assert.match(app, /compareLocalCorpusHits\(item, heap\[0\]\)/);
