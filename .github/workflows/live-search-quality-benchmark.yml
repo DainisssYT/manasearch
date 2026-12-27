@@ -1,8 +1,11 @@
 name: ManaSearch Paired Performance Comparison
 
 on:
+  push:
+    branches: [feature/search-debug-inspector]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: manasearch-paired-performance-${{ github.ref }}
