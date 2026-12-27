@@ -324,7 +324,7 @@ async function main() {
     runsPerRevision: runs,
     index: baselineIndex,
     baseline: {
-      workerRevision: '304f591ca0b45f92030eb2f5db9f22869e7d70d0',
+      workerRevision: 'e7cbd3f55ca7959c5484fa0507470a6dda12a0a5',
       summary: baselineSummary,
       runs: baselineReports
     },

@@ -39,7 +39,10 @@
         "mana-production",
         "ramp",
         "color-fixing"
-      ]
+      ],
+      "cmc": 2,
+      "mana_value": 2,
+      "mana_cost": "{2}"
     },
     {
       "id": "ephemerate",
