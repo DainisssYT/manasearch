@@ -182,10 +182,14 @@ check('binary loading and semantic nearest-neighbour search use the dedicated wo
   assert.match(app, /semanticWorkerRequest\('load-semantic-index'/);
   assert.match(searchWorker, /data\.type === 'load-cards'/);
   assert.match(searchWorker, /data\.type === 'load-semantic-index'/);
-  assert.match(searchWorker, /data\.type !== 'query'/);
+  assert.match(searchWorker, /!ready \|\| !\['query', 'query-batch'\]\.includes\(data\.type\)/);
+  assert.match(searchWorker, /data\.type === 'query-batch'/);
+  assert.match(app, /findFullSemanticMatchesBatch/);
+  assert.match(app, /semanticWorkerRequest\('query-batch'/);
   assert.match(searchWorker, /vectorInverseNorms/);
   assert.match(searchWorker, /heapPushTop/);
   assert.match(searchWorker, /firstSeenOrdinal/);
+  assert.match(app, /findFullSemanticMatchesBatch\(index, queryJobs, currentSourceCard\.name\)/);
   assert.match(searchWorker, /dot \+= query\[j\] \* chunk\.vectors\[vectorOffset \+ j\]/);
   assert.doesNotMatch(searchWorker, /Array\.from\(bestByCard\.values\(\)\)\s*\.sort/);
 });

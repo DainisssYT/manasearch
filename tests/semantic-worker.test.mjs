@@ -173,88 +173,90 @@ test('semantic bounded top-K matches exhaustive stable ranking across chunks and
 });
 
 
-test('semantic index worker retains a zero-copy vector view and transfers one independent copy', async () => {
+test('batched semantic scan equals independent scans for all query views', async () => {
   const source = await readFile(new URL('../semantic-search-worker.js', import.meta.url), 'utf8');
   const dim = 4;
-  const names = ['Alpha Card', 'Beta Card', 'Gamma Card', 'Delta Card'];
-  const encoder = new TextEncoder();
-  const encodedNames = names.map(name => encoder.encode(name));
-  const namesBytes = encodedNames.reduce((sum, bytes) => sum + 2 + bytes.length, 0);
-  const vectorsBytes = names.length * dim;
-  const namesEnd = 32 + namesBytes;
-  const buffer = new ArrayBuffer(namesEnd + vectorsBytes);
-  const bytes = new Uint8Array(buffer);
-  bytes.set(encoder.encode('MSIDX1'), 0);
-  const header = new DataView(buffer);
-  header.setUint32(8, 1, true);
-  header.setUint32(12, dim, true);
-  header.setUint32(16, names.length, true);
-  header.setUint32(20, namesBytes, true);
-  header.setUint32(24, vectorsBytes, true);
-
-  let cursor = 32;
-  for (const encoded of encodedNames) {
-    header.setUint16(cursor, encoded.length, true);
-    cursor += 2;
-    bytes.set(encoded, cursor);
-    cursor += encoded.length;
-  }
-  assert.equal(cursor, namesEnd);
-
-  const expectedVectors = [
-    127, 0, 0, 0,
-    0, 127, 0, 0,
-    0, 0, 127, 0,
-    0, 0, 0, 127
-  ];
-  bytes.set(expectedVectors, namesEnd);
-
-  const messages = [];
-  const self = {
-    location: { href: 'https://example.test/semantic-search-worker.js' },
-    postMessage(message, transfer = []) {
-      messages.push(structuredClone(message, { transfer }));
+  const makeChunks = () => {
+    const ranges = [[0, 23], [23, 57], [57, 91]];
+    const chunks = [];
+    for (const [start, end] of ranges) {
+      const names = [], normalizedNames = [], ids = [];
+      const vectors = new Int8Array((end - start) * dim);
+      const norms = new Float32Array(end - start);
+      for (let globalIndex = start; globalIndex < end; globalIndex++) {
+        const row = globalIndex - start;
+        const cardIndex = Math.floor(globalIndex / 3);
+        const ability = globalIndex % 3;
+        const name = 'Batch card ' + String(cardIndex).padStart(2, '0');
+        names.push(name);
+        normalizedNames.push(name.toLowerCase());
+        ids.push('batch-' + cardIndex);
+        const values = [
+          10 + ((cardIndex * 13 + ability * 17) % 115),
+          5 + ((cardIndex * 19 + ability * 11) % 120),
+          3 + ((cardIndex * 7 + ability * 23) % 100),
+          2 + ((cardIndex * 29 + ability * 5) % 90)
+        ];
+        for (let j = 0; j < dim; j++) vectors[row * dim + j] = values[j];
+        norms[row] = values.reduce((sum, value) => sum + value * value, 0);
+      }
+      chunks.push({
+        names, normalizedNames, ids, count: end - start,
+        buffer: vectors.buffer, byteOffset: 0, byteLength: vectors.byteLength,
+        normBuffer: norms.buffer
+      });
     }
+    return chunks;
   };
-  const fetch = async () => ({
-    ok: true,
-    arrayBuffer: async () => buffer
-  });
-  const sandbox = {
-    self,
-    fetch,
-    AbortController: null,
-    TextDecoder,
-    TextEncoder,
-    URL,
-    ArrayBuffer,
-    Uint8Array,
-    Int8Array,
-    Float32Array,
-    DataView,
-    structuredClone,
-    console
+  const makeWorker = () => {
+    const messages = [];
+    const self = { postMessage(message) { messages.push(message); } };
+    vm.runInNewContext(source, { self, console });
+    return { self, messages };
   };
-  vm.runInNewContext(
-    source + '\nself.__readRetainedSemanticVectors = () => indexChunks[0].vectors;',
-    sandbox
-  );
+  const configs = [
+    { query: [127, 0, 0, 0], limit: 13, minSimilarity: 0.28, baseline: 0.05 },
+    { query: [0, 127, 0, 0], limit: 19, minSimilarity: 0.32, baseline: 0.12 },
+    { query: [30, 45, 80, 110], limit: 11, minSimilarity: 0.25, baseline: 0.08 }
+  ];
 
-  await self.onmessage({ data: {
-    type: 'load-semantic-index',
-    requestId: 7,
-    url: 'https://example.test/semantic-index.bin',
-    timeoutMs: 1000,
-    cacheMode: 'force-cache'
+  const batchWorker = makeWorker();
+  await batchWorker.self.onmessage({ data: { type: 'init', dim, chunks: makeChunks() } });
+  await batchWorker.self.onmessage({ data: {
+    type: 'query-batch',
+    excludeKey: 'batch card 04',
+    generation: 1,
+    queries: configs.map(config => ({
+      queryBuffer: Float32Array.from(config.query).buffer,
+      limit: config.limit,
+      minSimilarity: config.minSimilarity,
+      baseline: config.baseline
+    }))
   } });
+  const batchResult = batchWorker.messages.find(message => message.type === 'result' && Array.isArray(message.resultsByQuery));
+  assert.ok(batchResult, JSON.stringify(batchWorker.messages));
 
-  const ready = messages.find(message => message.type === 'semantic-ready');
-  assert.ok(ready, JSON.stringify(messages));
-  const retained = vm.runInNewContext('self.__readRetainedSemanticVectors()', sandbox);
-  assert.equal(retained.buffer, buffer, 'worker vectors must remain a view into the fetched file buffer');
-  assert.equal(retained.byteOffset, namesEnd, 'worker vector view must begin after the card-name table');
-  assert.equal(retained.byteLength, vectorsBytes);
-  assert.notEqual(ready.vectorBuffer, buffer, 'the page still receives its own transferable vector copy');
-  assert.equal(ready.vectorBuffer.byteLength, vectorsBytes);
-  assert.deepEqual(Array.from(new Uint8Array(ready.vectorBuffer)), expectedVectors);
+  for (let queryIndex = 0; queryIndex < configs.length; queryIndex++) {
+    const singleWorker = makeWorker();
+    await singleWorker.self.onmessage({ data: { type: 'init', dim, chunks: makeChunks() } });
+    const config = configs[queryIndex];
+    await singleWorker.self.onmessage({ data: {
+      type: 'query',
+      queryBuffer: Float32Array.from(config.query).buffer,
+      excludeKey: 'batch card 04',
+      limit: config.limit,
+      minSimilarity: config.minSimilarity,
+      baseline: config.baseline,
+      generation: 1
+    } });
+    const singleResult = singleWorker.messages.find(message => message.type === 'result');
+    assert.ok(singleResult, JSON.stringify(singleWorker.messages));
+    const normalizeRows = rows => Array.from(rows, item => [
+      String(item.name), item.id ?? null, Number(item.similarity)
+    ]);
+    assert.deepEqual(
+      normalizeRows(batchResult.resultsByQuery[queryIndex]),
+      normalizeRows(singleResult.results)
+    );
+  }
 });

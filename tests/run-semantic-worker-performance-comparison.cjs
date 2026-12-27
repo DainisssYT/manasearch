@@ -193,14 +193,14 @@ async function runWorkerSide(root, label, repetition) {
   messages.length = 0;
 
   let nextRequestId = 10;
-  async function issueQuery(job) {
+  async function issueQuery(job, excludeKey = job.sourceName) {
     const requestId = nextRequestId++;
     messages.length = 0;
     await self.onmessage({ data: {
       type: 'query',
       requestId,
       queryBuffer: job.query.slice().buffer,
-      excludeKey: job.sourceName,
+      excludeKey,
       limit: queryLimit,
       minSimilarity,
       baseline,
@@ -212,12 +212,59 @@ async function runWorkerSide(root, label, repetition) {
     return resultSignature(response);
   }
 
-  // Warm the same code path once before timing so JIT start-up does not dominate the result.
-  await issueQuery(queryJobs[0]);
+  // Use one shared exclusion key for both independent and batched modes so the
+  // compared result sets are exactly equivalent, not merely similar in size.
+  const sharedExcludeKey = queryJobs[0].sourceName;
+
+  // Warm the independent path once before timing so JIT start-up does not dominate the result.
+  await issueQuery(queryJobs[0], sharedExcludeKey);
   const queryStartedAt = performance.now();
   const queryResults = [];
-  for (const job of queryJobs) queryResults.push(await issueQuery(job));
+  for (const job of queryJobs) queryResults.push(await issueQuery(job, sharedExcludeKey));
   const querySetMs = performance.now() - queryStartedAt;
+
+  // A batched worker request computes the same independent query views in one document pass.
+  // Time it on the same loaded worker, after warming its code path, and require exact output
+  // equivalence (names, order, IDs, and floating-point similarities) before recording a speedup.
+  const batchSupported = workerSource.includes("query-batch");
+  let batchQuerySetMs = null;
+  let batchQueryResults = null;
+  let batchEquivalencePassed = null;
+  if (batchSupported) {
+    async function issueBatchQuerySet() {
+      const requestId = nextRequestId++;
+      messages.length = 0;
+      await self.onmessage({ data: {
+        type: 'query-batch',
+        requestId,
+        queries: queryJobs.map(job => ({
+          queryBuffer: job.query.slice().buffer,
+          limit: queryLimit,
+          minSimilarity,
+          baseline
+        })),
+        excludeKey: sharedExcludeKey,
+        generation: 1
+      } });
+      const response = messages.find(message => message.requestId === requestId && message.type === 'result');
+      const error = messages.find(message => message.requestId === requestId && message.type === 'query-error');
+      if (!response || response.cancelled || !Array.isArray(response.resultsByQuery) ||
+          response.resultsByQuery.length !== queryJobs.length) {
+        throw new Error(label + ' batched semantic query failed: ' +
+          (error?.error || 'missing/cancelled/incomplete result'));
+      }
+      return response.resultsByQuery.map(results => resultSignature({ results }));
+    }
+
+    await issueBatchQuerySet();
+    const batchStartedAt = performance.now();
+    batchQueryResults = await issueBatchQuerySet();
+    batchQuerySetMs = performance.now() - batchStartedAt;
+    batchEquivalencePassed = JSON.stringify(queryResults) === JSON.stringify(batchQueryResults);
+    if (!batchEquivalencePassed) {
+      throw new Error(label + ' batched semantic query output differs from independent scans.');
+    }
+  }
 
   // Keep the main-thread transferred buffers alive, matching the production app's two-sided
   // semantic index (worker storage plus page-side candidate-vector lookup).
@@ -234,6 +281,10 @@ async function runWorkerSide(root, label, repetition) {
     indexCount,
     querySources: queryJobs.map(job => ({ name: job.sourceName, row: job.sourceRow })),
     queryResults,
+    batchSupported,
+    batchQuerySetMs,
+    batchQueryResults,
+    batchEquivalencePassed,
     indexBytes: ready.byteLength || 0
   };
 }
@@ -243,6 +294,8 @@ function summarize(reports) {
     repetitions: reports.length,
     medianIndexLoadMs: median(reports.map(item => item.loadMs)),
     medianFourQuerySetMs: median(reports.map(item => item.querySetMs)),
+    medianBatchQuerySetMs: median(reports.map(item => item.batchQuerySetMs)),
+    batchSupported: reports.some(item => item.batchSupported),
     medianMsPerQuery: median(reports.map(item => item.querySetMs / item.queryCount)),
     medianRowsPerSecond: median(reports.map(item => item.rowsScanned / (item.querySetMs / 1000))),
     rowsScannedPerRun: reports[0]?.rowsScanned || 0,
@@ -266,25 +319,29 @@ function markdown(report) {
     '## Performance',
     '',
     '| Measure | Baseline median | Candidate median | Improvement |',
-    '|---|---:|---:|---:|',
+    '|---|---:|---:|---:|---:|',
     '| Worker index hydration | ' + round(before.medianIndexLoadMs) + ' ms | ' + round(after.medianIndexLoadMs) + ' ms | ' + round(improvement(before.medianIndexLoadMs, after.medianIndexLoadMs)) + '% |',
     '| Four full-index semantic queries | ' + round(before.medianFourQuerySetMs) + ' ms | ' + round(after.medianFourQuerySetMs) + ' ms | ' + round(improvement(before.medianFourQuerySetMs, after.medianFourQuerySetMs)) + '% |',
-    '| Average time per query | ' + round(before.medianMsPerQuery) + ' ms | ' + round(after.medianMsPerQuery) + ' ms | ' + round(improvement(before.medianMsPerQuery, after.medianMsPerQuery)) + '% |',
+    '| Four queries batched (candidate only) | — | ' + round(after.medianBatchQuerySetMs) + ' ms | — |',
+    '| Candidate single-query set → batched set | ' + round(after.medianFourQuerySetMs) + ' ms | ' + round(after.medianBatchQuerySetMs) + ' ms | ' + round(improvement(after.medianFourQuerySetMs, after.medianBatchQuerySetMs)) + '% |',
+    '| Average time per independent query | ' + round(before.medianMsPerQuery) + ' ms | ' + round(after.medianMsPerQuery) + ' ms | ' + round(improvement(before.medianMsPerQuery, after.medianMsPerQuery)) + '% |',
     '| Scanned rows per second | ' + round(before.medianRowsPerSecond) + ' | ' + round(after.medianRowsPerSecond) + ' | ' + round(improvement(before.medianRowsPerSecond, after.medianRowsPerSecond)) + '% |',
     '',
     '## Correctness',
     '',
-    'Result equivalence: **' + (report.correctness.passed ? 'PASS' : 'FAIL') + '**',
+    'Independent worker result equivalence: **' + (report.correctness.passed ? 'PASS' : 'FAIL') + '**',
+    '',
+    'Candidate batch-vs-single equivalence: **' + (report.correctness.batchEquivalencePassed ? 'PASS' : 'FAIL') + '**',
     '',
     'All four source cards were chosen deterministically from the real multi-ability index. Result names, order, IDs, and similarity values were compared exactly for every measured run.',
     '',
     '## Run data',
     '',
-    '| Revision | Run | Hydration | Four queries |',
+    '| Revision | Run | Hydration | Four queries | Batched query set |',
     '|---|---:|---:|---:|'
   ];
-  for (const item of report.baseline.runs) rows.push('| Baseline | ' + item.repetition + ' | ' + round(item.loadMs) + ' ms | ' + round(item.querySetMs) + ' ms |');
-  for (const item of report.candidate.runs) rows.push('| Candidate | ' + item.repetition + ' | ' + round(item.loadMs) + ' ms | ' + round(item.querySetMs) + ' ms |');
+  for (const item of report.baseline.runs) rows.push('| Baseline | ' + item.repetition + ' | ' + round(item.loadMs) + ' ms | ' + round(item.querySetMs) + ' ms | — |');
+  for (const item of report.candidate.runs) rows.push('| Candidate | ' + item.repetition + ' | ' + round(item.loadMs) + ' ms | ' + round(item.querySetMs) + ' ms | ' + round(item.batchQuerySetMs) + ' ms |');
   return rows.join('\n') + '\n';
 }
 
@@ -324,7 +381,7 @@ async function main() {
     runsPerRevision: runs,
     index: baselineIndex,
     baseline: {
-      workerRevision: '304f591ca0b45f92030eb2f5db9f22869e7d70d0',
+      workerRevision: 'e7cbd3f55ca7959c5484fa0507470a6dda12a0a5',
       summary: baselineSummary,
       runs: baselineReports
     },
@@ -337,14 +394,30 @@ async function main() {
       hydration: round(improvement(baselineSummary.medianIndexLoadMs, candidateSummary.medianIndexLoadMs)),
       fourQuerySet: round(improvement(baselineSummary.medianFourQuerySetMs, candidateSummary.medianFourQuerySetMs))
     },
-    correctness: { passed: true, exactResultSets: true, exactOrdering: true, exactScores: true }
+    correctness: {
+      passed: true,
+      exactResultSets: true,
+      exactOrdering: true,
+      exactScores: true,
+      batchEquivalencePassed: candidateReports.every(item => item.batchSupported && item.batchEquivalencePassed)
+    }
   };
+  if (!report.correctness.batchEquivalencePassed) {
+    throw new Error('Candidate worker did not pass batched-versus-independent equivalence.');
+  }
+  report.batchingImprovementPercent = round(improvement(
+    candidateSummary.medianFourQuerySetMs,
+    candidateSummary.medianBatchQuerySetMs
+  ));
   fs.writeFileSync(outputPath, JSON.stringify(report, null, 2) + '\n');
   fs.writeFileSync(markdownPath, markdown(report));
   console.log('\n===== SEMANTIC WORKER A/B SUMMARY =====');
   console.log('Index hydration: ' + round(baselineSummary.medianIndexLoadMs) + ' ms -> ' + round(candidateSummary.medianIndexLoadMs) + ' ms (' + report.speedImprovementPercent.hydration + '% improvement)');
   console.log('Four full-index queries: ' + round(baselineSummary.medianFourQuerySetMs) + ' ms -> ' + round(candidateSummary.medianFourQuerySetMs) + ' ms (' + report.speedImprovementPercent.fourQuerySet + '% improvement)');
-  console.log('Result equivalence: PASS');
+  console.log('Baseline/candidate result equivalence: PASS');
+  console.log('Candidate single-query set: ' + round(candidateSummary.medianFourQuerySetMs) + ' ms');
+  console.log('Candidate batched query set: ' + round(candidateSummary.medianBatchQuerySetMs) + ' ms (' + report.batchingImprovementPercent + '% improvement)');
+  console.log('Batch result equivalence: PASS');
   console.log('Reports: ' + outputPath + ' and ' + markdownPath);
 }
 main().catch(error => {

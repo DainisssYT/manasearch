@@ -1,6 +1,6 @@
-/* ManaSearch build 20261227-2319 */
+/* ManaSearch build 20261228-0035 */
 // ManaSearch deployment build marker. Bump this whenever app.js changes so cached-module issues are easy to diagnose.
-const MANASEARCH_APP_BUILD = '20261227-2319';
+const MANASEARCH_APP_BUILD = '20261228-0035';
 console.info(`[ManaSearch] app.js build ${MANASEARCH_APP_BUILD}`);
 
 // The source-query and static-index builders share one representation so both sides
@@ -18978,6 +18978,7 @@ async function runLocalCorpusBatch(context) {
         stateIndex,
         descriptors: request.queries.slice(0, 16).map(query => localCorpusScoreDescriptor(query, corpus)).filter(d => d.tokens.length),
         hits: [],
+        hitOrdinal: 0,
         cap: getDepthScaledLocalLimit(request.limit, ctx.depthPercent),
         // A bit-mark array avoids millions of repeated Set.add/hash operations when common terms
         // occur in overlapping posting lists. The compact list still preserves exact candidates.
@@ -19069,6 +19070,43 @@ async function runLocalCorpusBatch(context) {
         }
     }
 
+    // Each request keeps an exact stable top-K min-heap while the shared corpus traversal
+    // runs. This avoids both repeated array sorts and unbounded per-request hit storage when
+    // several empty-posting fallbacks scan the full card collection.
+    const compareLocalCorpusHits = (a, b) =>
+        b.score - a.score ||
+        String(a.card.name).localeCompare(String(b.card.name)) ||
+        a.triageIndex - b.triageIndex;
+    const offerLocalCorpusHit = (state, card, score, queries) => {
+        const heap = state.hits;
+        const item = { card, score, queries, triageIndex: state.hitOrdinal++ };
+        const isWorse = (a, b) => compareLocalCorpusHits(a, b) > 0;
+        if (heap.length < state.cap) {
+            heap.push(item);
+            let child = heap.length - 1;
+            while (child > 0) {
+                const parent = Math.floor((child - 1) / 2);
+                if (!isWorse(heap[child], heap[parent])) break;
+                [heap[parent], heap[child]] = [heap[child], heap[parent]];
+                child = parent;
+            }
+            return;
+        }
+        if (compareLocalCorpusHits(item, heap[0]) >= 0) return;
+        heap[0] = item;
+        let parent = 0;
+        while (true) {
+            const left = parent * 2 + 1;
+            const right = left + 1;
+            let worseChild = parent;
+            if (left < heap.length && isWorse(heap[left], heap[worseChild])) worseChild = left;
+            if (right < heap.length && isWorse(heap[right], heap[worseChild])) worseChild = right;
+            if (worseChild === parent) break;
+            [heap[parent], heap[worseChild]] = [heap[worseChild], heap[parent]];
+            parent = worseChild;
+        }
+    };
+
     const evaluateCardForState = (card, state) => {
         const options = state.request.options;
         if ((card._localNameKey || normalizeCardNameForIdentity(card.name)) === state.excludeKey) return;
@@ -19082,11 +19120,7 @@ async function runLocalCorpusBatch(context) {
             if (score > 0) (matchedQueries ||= []).push(descriptor.query);
         }
         if (!best) return;
-        state.hits.push({ card, score: best, queries: matchedQueries || [] });
-        if (state.hits.length > state.cap * 2) {
-            state.hits.sort((a, b) => b.score - a.score || String(a.card.name).localeCompare(String(b.card.name)));
-            state.hits.length = state.cap;
-        }
+        offerLocalCorpusHit(state, card, best, matchedQueries || []);
     };
 
     let candidateSliceStartedAt = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
@@ -19118,9 +19152,9 @@ async function runLocalCorpusBatch(context) {
     let outputCandidateCallbackSliceStartedAt = getManaResponsivenessNow();
     for (const state of requestStates) {
         assertBatchCurrent();
-        state.hits.sort((a, b) => b.score - a.score || String(a.card.name).localeCompare(String(b.card.name)));
+        state.hits.sort(compareLocalCorpusHits);
         const merged = new Map();
-        for (const hit of state.hits.slice(0, state.cap)) {
+        for (const hit of state.hits) {
             const key = hit.card._localNameKey || normalizeCardNameForIdentity(hit.card.name);
             const existing = merged.get(key);
             if (!existing || hit.score > existing._localCorpusSimilarity) {
@@ -19779,7 +19813,7 @@ function normalizeSemanticWorkerQueryResults(response) {
     return [];
 }
 
-async function findFullSemanticMatches(index, sourceVector, excludeName, limit = FULL_SEMANTIC_INDEX_SEARCH_LIMIT, minSimilarity = 0.42) {
+async function findFullSemanticMatches(index, sourceVector, excludeName, limit = FULL_SEMANTIC_INDEX_SEARCH_LIMIT, minSimilarity = 0.42, allowWorker = true) {
     if (!index || !sourceVector) return [];
     const owningSearchRequestId = searchRequestId;
     const cancelled = () => owningSearchRequestId !== searchRequestId;
@@ -19792,7 +19826,7 @@ async function findFullSemanticMatches(index, sourceVector, excludeName, limit =
     const semanticQueryStartedAt = getManaResponsivenessNow();
     let enteredFallback = false;
     try {
-        if (benchmarkLocal) throw new Error('Benchmark-local corpus uses payload-preserving scan.');
+        if (benchmarkLocal || !allowWorker) throw new Error('Use payload-preserving main-thread semantic scan.');
         await runWhenIdle(() => ensureSemanticWorkerIndex(index), { timeout: 2500 });
         if (cancelled()) return [];
         const queryVector = sourceVector instanceof Float32Array ? new Float32Array(sourceVector) : Float32Array.from(sourceVector);
@@ -19809,10 +19843,10 @@ async function findFullSemanticMatches(index, sourceVector, excludeName, limit =
         staticSemanticQueryStats.workerElapsedMs += Math.max(0, getManaResponsivenessNow() - semanticQueryStartedAt);
         return normalizeSemanticWorkerQueryResults(results);
     } catch (workerError) {
-        if (!benchmarkLocal) staticSemanticQueryStats.workerFailures++;
+        if (!benchmarkLocal && allowWorker) staticSemanticQueryStats.workerFailures++;
         if (cancelled()) return [];
         enteredFallback = true;
-        if (!benchmarkLocal) console.info('Semantic worker unavailable; using yielding main-thread semantic scan where possible:', workerError?.message || workerError);
+        if (!benchmarkLocal && allowWorker) console.info('Semantic worker unavailable; using yielding main-thread semantic scan where possible:', workerError?.message || workerError);
         const excludeKey = normalizeCardNameForIdentity(excludeName || '');
         const bestByCard = new Map();
         const pushBest = item => {
@@ -19863,6 +19897,63 @@ async function findFullSemanticMatches(index, sourceVector, excludeName, limit =
             staticSemanticQueryStats.fallbackElapsedMs += Math.max(0, getManaResponsivenessNow() - semanticQueryStartedAt);
         }
         return output;
+    }
+}
+
+
+async function findFullSemanticMatchesBatch(index, queryJobs, excludeName) {
+    const jobs = Array.isArray(queryJobs) ? queryJobs.filter(job => job?.vector) : [];
+    if (!index || !jobs.length) return [];
+    const owningSearchRequestId = searchRequestId;
+    const cancelled = () => owningSearchRequestId !== searchRequestId;
+    // Keep the payload-preserving benchmark path on the existing local scan. Live static-index
+    // searches use one worker message and one document traversal for all independent query views.
+    if (index === benchmarkLocalOracleCorpus) {
+        return Promise.all(jobs.map(job => findFullSemanticMatches(
+            index, job.vector, excludeName, job.limit, job.threshold, false
+        )));
+    }
+
+    const startedAt = getManaResponsivenessNow();
+    try {
+        await runWhenIdle(() => ensureSemanticWorkerIndex(index), { timeout: 2500 });
+        if (cancelled()) return [];
+        const transfer = [];
+        const queries = jobs.map(job => {
+            const queryVector = job.vector instanceof Float32Array
+                ? new Float32Array(job.vector)
+                : Float32Array.from(job.vector);
+            transfer.push(queryVector.buffer);
+            return {
+                queryBuffer: queryVector.buffer,
+                limit: job.limit,
+                minSimilarity: job.threshold,
+                baseline: semanticCosineBaseline
+            };
+        });
+        const response = await semanticWorkerRequest('query-batch', {
+            queries,
+            excludeKey: getSemanticWorkerExcludeKey(excludeName),
+            generation: owningSearchRequestId
+        }, transfer);
+        if (cancelled()) return [];
+        const sets = Array.isArray(response?.resultsByQuery) ? response.resultsByQuery : null;
+        if (!sets || sets.length !== jobs.length) throw new Error('Semantic worker returned an incomplete batched response.');
+        staticSemanticQueryStats.workerQueries += jobs.length;
+        staticSemanticQueryStats.workerElapsedMs += Math.max(0, getManaResponsivenessNow() - startedAt);
+        return sets.map(items => Array.isArray(items) ? items : []);
+    } catch (workerError) {
+        staticSemanticQueryStats.workerFailures++;
+        if (cancelled()) return jobs.map(() => []);
+        console.info('[ManaSearch] Batched semantic worker unavailable; falling back to independent yielding scans:',
+            workerError?.message || workerError);
+        const fallbackStartedAt = getManaResponsivenessNow();
+        const results = await Promise.all(jobs.map(job => findFullSemanticMatches(
+            index, job.vector, excludeName, job.limit, job.threshold, false
+        )));
+        staticSemanticQueryStats.fallbackQueries += jobs.length;
+        staticSemanticQueryStats.fallbackElapsedMs += Math.max(0, getManaResponsivenessNow() - fallbackStartedAt);
+        return results;
     }
 }
 
@@ -30188,7 +30279,7 @@ async function findSimilarCards() {
                     ...(semanticRetrievalVector ? [semanticRetrievalVector] : []),
                     ...oracleVectorsForScoring
                 ];
-                const querySets = await Promise.all(queryJobs.map(q => findFullSemanticMatches(index, q.vector, currentSourceCard.name, q.limit, q.threshold)));
+                const querySets = await findFullSemanticMatchesBatch(index, queryJobs, currentSourceCard.name);
                 const matches = mergeSemanticRetrievalRanks(
                     querySets,
                     queryJobs.map(query => query.view),
