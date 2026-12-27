@@ -260,3 +260,90 @@ test('batched semantic scan equals independent scans for all query views', async
     );
   }
 });
+
+
+test('semantic index worker retains a zero-copy vector view and transfers one independent copy', async () => {
+  const source = await readFile(new URL('../semantic-search-worker.js', import.meta.url), 'utf8');
+  const dim = 4;
+  const names = ['Alpha Card', 'Beta Card', 'Gamma Card', 'Delta Card'];
+  const encoder = new TextEncoder();
+  const encodedNames = names.map(name => encoder.encode(name));
+  const namesBytes = encodedNames.reduce((sum, bytes) => sum + 2 + bytes.length, 0);
+  const vectorsBytes = names.length * dim;
+  const namesEnd = 32 + namesBytes;
+  const buffer = new ArrayBuffer(namesEnd + vectorsBytes);
+  const bytes = new Uint8Array(buffer);
+  bytes.set(encoder.encode('MSIDX1'), 0);
+  const header = new DataView(buffer);
+  header.setUint32(8, 1, true);
+  header.setUint32(12, dim, true);
+  header.setUint32(16, names.length, true);
+  header.setUint32(20, namesBytes, true);
+  header.setUint32(24, vectorsBytes, true);
+
+  let cursor = 32;
+  for (const encoded of encodedNames) {
+    header.setUint16(cursor, encoded.length, true);
+    cursor += 2;
+    bytes.set(encoded, cursor);
+    cursor += encoded.length;
+  }
+  assert.equal(cursor, namesEnd);
+
+  const expectedVectors = [
+    127, 0, 0, 0,
+    0, 127, 0, 0,
+    0, 0, 127, 0,
+    0, 0, 0, 127
+  ];
+  bytes.set(expectedVectors, namesEnd);
+
+  const messages = [];
+  const self = {
+    location: { href: 'https://example.test/semantic-search-worker.js' },
+    postMessage(message, transfer = []) {
+      messages.push(structuredClone(message, { transfer }));
+    }
+  };
+  const fetch = async () => ({
+    ok: true,
+    arrayBuffer: async () => buffer
+  });
+  const sandbox = {
+    self,
+    fetch,
+    AbortController: null,
+    TextDecoder,
+    TextEncoder,
+    URL,
+    ArrayBuffer,
+    Uint8Array,
+    Int8Array,
+    Float32Array,
+    DataView,
+    structuredClone,
+    console
+  };
+  vm.runInNewContext(
+    source + '\nself.__readRetainedSemanticVectors = () => indexChunks[0].vectors;',
+    sandbox
+  );
+
+  await self.onmessage({ data: {
+    type: 'load-semantic-index',
+    requestId: 7,
+    url: 'https://example.test/semantic-index.bin',
+    timeoutMs: 1000,
+    cacheMode: 'force-cache'
+  } });
+
+  const ready = messages.find(message => message.type === 'semantic-ready');
+  assert.ok(ready, JSON.stringify(messages));
+  const retained = vm.runInNewContext('self.__readRetainedSemanticVectors()', sandbox);
+  assert.equal(retained.buffer, buffer, 'worker vectors must remain a view into the fetched file buffer');
+  assert.equal(retained.byteOffset, namesEnd, 'worker vector view must begin after the card-name table');
+  assert.equal(retained.byteLength, vectorsBytes);
+  assert.notEqual(ready.vectorBuffer, buffer, 'the page still receives its own transferable vector copy');
+  assert.equal(ready.vectorBuffer.byteLength, vectorsBytes);
+  assert.deepEqual(Array.from(new Uint8Array(ready.vectorBuffer)), expectedVectors);
+});
