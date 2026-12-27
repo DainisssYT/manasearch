@@ -148,7 +148,7 @@ test('semantic bounded top-K matches exhaustive stable ranking across chunks and
   const bestByCard = new Map();
   const queryInverseNorm = 1 / Math.sqrt(127 * 127);
   for (const row of referenceRows) {
-    const inverseNorm = 1 / Math.sqrt(row.normSquared);
+    const inverseNorm = Math.fround(1 / Math.sqrt(row.normSquared));
     const dot = 127 * row.x;
     const rawCos = dot * queryInverseNorm * inverseNorm;
     const similarity = Math.max(0, Math.min(1, (rawCos - baseline) / Math.max(0.05, 1 - baseline)));
