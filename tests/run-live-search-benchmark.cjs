@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 
-const root = path.resolve(__dirname, '..');
+const root = path.resolve(process.env.MANASEARCH_BENCHMARK_APP_ROOT || path.join(__dirname, '..'));
 const outputPath = path.resolve(process.env.MANASEARCH_BENCHMARK_OUTPUT || path.join(root, 'search-quality-benchmark.json'));
 const mime = {
   '.html': 'text/html; charset=utf-8',
@@ -55,6 +55,8 @@ function compactReport(report, runtime) {
       errorMessage: strict.errorMessage || '',
       durationMs: item.durationMs ?? null,
       timings: item.timings || null,
+      scoringBreakdown: item.scoringBreakdown || null,
+      previewOptimization: item.previewOptimization || null,
       metrics: {
         recall5: strict.recall5 ?? null, recall10: strict.recall10 ?? null,
         recall20: strict.recall20 ?? null, recall50: strict.recall50 ?? null,
@@ -233,7 +235,9 @@ async function main() {
                 diagnostics: {
                   streamCoverage,
                   benchmarkSignals: diagnostics.benchmarkSignals || null,
-                  timings: diagnostics.timings || null
+                  timings: diagnostics.timings || null,
+                  embeddingDiagnostics: diagnostics.embeddingDiagnostics || null,
+                  previewOptimization: diagnostics.previewOptimization || null
                 }
               },
               semantic: semantic ? {
@@ -252,6 +256,8 @@ async function main() {
                 finalRanked: diagnostics.finalRankedNames?.size ?? diagnostics.finalRankedNames?.length ?? 0
               },
               timings: diagnostics.timings || null,
+              scoringBreakdown: diagnostics.embeddingDiagnostics?.stageTimings || null,
+              previewOptimization: diagnostics.previewOptimization || null,
               topRankedCandidates: (strict.rankedResults || []).slice(0, 25).map((rawName, index) => {
                 const name = typeof rawName === 'string' ? rawName : rawName?.name || '';
                 const key = String(name).trim().toLowerCase();
