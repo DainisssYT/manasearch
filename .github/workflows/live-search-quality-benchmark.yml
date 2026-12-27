@@ -39,6 +39,7 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
 
+# The comparison invokes tests/run-live-search-benchmark.cjs against each checkout.
       - name: Run paired before-and-after benchmark (3 fresh runs per revision)
         env:
           MANASEARCH_BENCHMARK_BASELINE: ${{ github.workspace }}/.benchmark/baseline
