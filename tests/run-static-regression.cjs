@@ -529,8 +529,11 @@ check('developer inspector observes the production pipeline without changing sco
   assert.match(liveSearchBenchmarkRunner, /semantic-index\.bin/);
   assert.match(liveSearchBenchmarkRunner, /manasearch-live-search-benchmark-v1/);
   assert.match(liveSearchBenchmarkRunner, /benchmarkFullyMeasured/);
-  assert.match(liveSearchBenchmarkWorkflow, /feature\/search-debug-inspector/);
-  assert.match(liveSearchBenchmarkWorkflow, /run-live-search-benchmark\.cjs/);
+  assert.match(liveSearchBenchmarkWorkflow, /name: ManaSearch Paired Performance Comparison/);
+  assert.match(liveSearchBenchmarkWorkflow, /ref: 304f591ca0b45f92030eb2f5db9f22869e7d70d0/);
+  assert.match(liveSearchBenchmarkWorkflow, /MANASEARCH_BENCHMARK_BASELINE/);
+  assert.match(liveSearchBenchmarkWorkflow, /MANASEARCH_COMPARISON_RUNS: 3/);
+  assert.match(liveSearchBenchmarkWorkflow, /run-performance-comparison\.cjs/);
   assert.match(liveSearchBenchmarkWorkflow, /upload-artifact@v6/);
 
 });
