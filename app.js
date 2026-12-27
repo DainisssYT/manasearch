@@ -18978,6 +18978,7 @@ async function runLocalCorpusBatch(context) {
         stateIndex,
         descriptors: request.queries.slice(0, 16).map(query => localCorpusScoreDescriptor(query, corpus)).filter(d => d.tokens.length),
         hits: [],
+        hitOrdinal: 0,
         cap: getDepthScaledLocalLimit(request.limit, ctx.depthPercent),
         // A bit-mark array avoids millions of repeated Set.add/hash operations when common terms
         // occur in overlapping posting lists. The compact list still preserves exact candidates.
@@ -19069,6 +19070,43 @@ async function runLocalCorpusBatch(context) {
         }
     }
 
+    // Each request keeps an exact stable top-K min-heap while the shared corpus traversal
+    // runs. This avoids both repeated array sorts and unbounded per-request hit storage when
+    // several empty-posting fallbacks scan the full card collection.
+    const compareLocalCorpusHits = (a, b) =>
+        b.score - a.score ||
+        String(a.card.name).localeCompare(String(b.card.name)) ||
+        a.triageIndex - b.triageIndex;
+    const offerLocalCorpusHit = (state, card, score, queries) => {
+        const heap = state.hits;
+        const item = { card, score, queries, triageIndex: state.hitOrdinal++ };
+        const isWorse = (a, b) => compareLocalCorpusHits(a, b) > 0;
+        if (heap.length < state.cap) {
+            heap.push(item);
+            let child = heap.length - 1;
+            while (child > 0) {
+                const parent = Math.floor((child - 1) / 2);
+                if (!isWorse(heap[child], heap[parent])) break;
+                [heap[parent], heap[child]] = [heap[child], heap[parent]];
+                child = parent;
+            }
+            return;
+        }
+        if (compareLocalCorpusHits(item, heap[0]) >= 0) return;
+        heap[0] = item;
+        let parent = 0;
+        while (true) {
+            const left = parent * 2 + 1;
+            const right = left + 1;
+            let worseChild = parent;
+            if (left < heap.length && isWorse(heap[left], heap[worseChild])) worseChild = left;
+            if (right < heap.length && isWorse(heap[right], heap[worseChild])) worseChild = right;
+            if (worseChild === parent) break;
+            [heap[parent], heap[worseChild]] = [heap[worseChild], heap[parent]];
+            parent = worseChild;
+        }
+    };
+
     const evaluateCardForState = (card, state) => {
         const options = state.request.options;
         if ((card._localNameKey || normalizeCardNameForIdentity(card.name)) === state.excludeKey) return;
@@ -19082,10 +19120,7 @@ async function runLocalCorpusBatch(context) {
             if (score > 0) (matchedQueries ||= []).push(descriptor.query);
         }
         if (!best) return;
-        state.hits.push({
-            card, score: best, queries: matchedQueries || [],
-            triageIndex: state.hits.length
-        });
+        offerLocalCorpusHit(state, card, best, matchedQueries || []);
     };
 
     let candidateSliceStartedAt = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
@@ -19117,13 +19152,9 @@ async function runLocalCorpusBatch(context) {
     let outputCandidateCallbackSliceStartedAt = getManaResponsivenessNow();
     for (const state of requestStates) {
         assertBatchCurrent();
-        const topHits = await selectTopManaArrayResponsively(
-            state.hits,
-            (a, b) => b.score - a.score || String(a.card.name).localeCompare(String(b.card.name)),
-            state.cap
-        );
+        state.hits.sort(compareLocalCorpusHits);
         const merged = new Map();
-        for (const hit of topHits) {
+        for (const hit of state.hits) {
             const key = hit.card._localNameKey || normalizeCardNameForIdentity(hit.card.name);
             const existing = merged.get(key);
             if (!existing || hit.score > existing._localCorpusSimilarity) {
