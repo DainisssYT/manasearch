@@ -319,7 +319,7 @@ function markdown(report) {
     '## Performance',
     '',
     '| Measure | Baseline median | Candidate median | Improvement |',
-    '|---|---:|---:|---:|---:|',
+    '|---|---:|---:|---:|',
     '| Worker index hydration | ' + round(before.medianIndexLoadMs) + ' ms | ' + round(after.medianIndexLoadMs) + ' ms | ' + round(improvement(before.medianIndexLoadMs, after.medianIndexLoadMs)) + '% |',
     '| Four full-index semantic queries | ' + round(before.medianFourQuerySetMs) + ' ms | ' + round(after.medianFourQuerySetMs) + ' ms | ' + round(improvement(before.medianFourQuerySetMs, after.medianFourQuerySetMs)) + '% |',
     '| Four queries batched (candidate only) | — | ' + round(after.medianBatchQuerySetMs) + ' ms | — |',

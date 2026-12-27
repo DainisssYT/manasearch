@@ -437,7 +437,6 @@ self.onmessage = async function(event) {
                     minSimilarity: Number.isFinite(config.minSimilarity) ? config.minSimilarity : 0.42,
                     baseline: Number.isFinite(config.baseline) ? config.baseline
                         : (Number.isFinite(data.baseline) ? data.baseline : 0.30),
-                    bestByCard: new Map(),
                     nextFirstSeenOrdinal: 0
                 };
             });
@@ -445,9 +444,23 @@ self.onmessage = async function(event) {
                 self.postMessage({ type: 'result', requestId: data.requestId, results: [], resultsByQuery: [] });
                 return;
             }
+            if (queryStates.length > 4) {
+                throw new Error('Batched semantic queries are limited to four views per scan.');
+            }
 
+            // Keep stable references to the small, bounded query set. Explicit accumulators
+            // avoid repeatedly indexing query-state objects in the document × dimension loop.
+            const queryCount = queryStates.length;
+            const query0 = queryStates[0].query;
+            const query1 = queryStates[1]?.query || null;
+            const query2 = queryStates[2]?.query || null;
+            const query3 = queryStates[3]?.query || null;
+            const dots = new Float64Array(queryCount);
             const excludeKey = String(data.excludeKey || '');
-            const dots = new Float64Array(queryStates.length);
+
+            // One map entry per card, with independent best-row records for each query.
+            // This avoids up to four Map lookups/insertions per indexed ability document.
+            const bestByCard = new Map();
             for (const chunk of indexChunks) {
                 if (Number.isFinite(data.generation) && data.generation < latestGeneration) {
                     self.postMessage({ type: 'result', requestId: data.requestId, results: [], resultsByQuery: [], cancelled: true });
@@ -470,17 +483,21 @@ self.onmessage = async function(event) {
                         inverseNorm = normSquared > 0 ? 1 / Math.sqrt(normSquared) : 0;
                     }
 
-                    // Read each indexed vector in one dimension-outer pass. Per-query dot products
-                    // retain their original component accumulation order and remain independent.
-                    dots.fill(0);
+                    dots[0] = 0;
+                    if (queryCount > 1) dots[1] = 0;
+                    if (queryCount > 2) dots[2] = 0;
+                    if (queryCount > 3) dots[3] = 0;
                     for (let j = 0; j < dim; j++) {
                         const component = chunk.vectors[vectorOffset + j];
-                        for (let queryIndex = 0; queryIndex < queryStates.length; queryIndex++) {
-                            dots[queryIndex] += queryStates[queryIndex].query[j] * component;
-                        }
+                        dots[0] += query0[j] * component;
+                        if (query1) dots[1] += query1[j] * component;
+                        if (query2) dots[2] += query2[j] * component;
+                        if (query3) dots[3] += query3[j] * component;
                     }
 
-                    for (let queryIndex = 0; queryIndex < queryStates.length; queryIndex++) {
+                    let perCard = null;
+                    let changed = false;
+                    for (let queryIndex = 0; queryIndex < queryCount; queryIndex++) {
                         const state = queryStates[queryIndex];
                         const rawCos = state.queryInverseNorm > 0 && inverseNorm > 0
                             ? dots[queryIndex] * state.queryInverseNorm * inverseNorm
@@ -490,22 +507,29 @@ self.onmessage = async function(event) {
                         ));
                         if (calibrated < state.minSimilarity) continue;
 
-                        const previous = state.bestByCard.get(normalizedName);
+                        if (!perCard) perCard = bestByCard.get(normalizedName) || null;
+                        if (!perCard) perCard = new Array(queryCount).fill(null);
+                        const previous = perCard[queryIndex];
                         if (!previous || calibrated > previous.similarity) {
-                            state.bestByCard.set(normalizedName, {
+                            perCard[queryIndex] = {
                                 name,
                                 id: chunk.ids?.[i] || previous?.id || null,
                                 similarity: calibrated,
                                 firstSeenOrdinal: previous?.firstSeenOrdinal ?? state.nextFirstSeenOrdinal++
-                            });
+                            };
+                            changed = true;
                         }
                     }
+                    if (changed) bestByCard.set(normalizedName, perCard);
                 }
             }
 
-            const resultsByQuery = queryStates.map(state => {
+            const resultsByQuery = queryStates.map((state, queryIndex) => {
                 const topCandidates = [];
-                for (const item of state.bestByCard.values()) heapPushTop(topCandidates, item, state.limit);
+                for (const perQuery of bestByCard.values()) {
+                    const item = perQuery[queryIndex];
+                    if (item) heapPushTop(topCandidates, item, state.limit);
+                }
                 topCandidates.sort((a, b) =>
                     b.similarity - a.similarity || a.firstSeenOrdinal - b.firstSeenOrdinal
                 );
