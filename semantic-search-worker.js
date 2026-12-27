@@ -298,9 +298,7 @@ async function loadSemanticIndex(data) {
     // The source embeddings are normalized by the index builder before Int8 quantization.
     // Quantization slightly perturbs their norms, so cache each inverse norm once here. Each
     // subsequent nearest-neighbour query is only a dot product plus two multiplications.
-    // Retain a view into the fetched file. The single copy below is still needed for
-    // transfer to the main thread; avoiding this first full-vector copy cuts hydration
-    // allocation by one complete semantic-index vector table (~30 MiB).
+    // Keep the vector table as a view into the fetched file. Only the transferable page copy below is allocated.
     const vectors = new Int8Array(buffer, namesEnd, vectorsBytes);
     const vectorNormSquares = new Float32Array(count);
     const vectorInverseNorms = new Float32Array(count);
@@ -422,10 +420,128 @@ self.onmessage = async function(event) {
             self.postMessage({ type: 'ready', requestId: data.requestId });
             return;
         }
-        if (data.type !== 'query' || !ready) return;
+        if (!ready || !['query', 'query-batch'].includes(data.type)) return;
+        const dim = indexDim;
+        if (data.type === 'query-batch') {
+            const queryStates = (Array.isArray(data.queries) ? data.queries : []).map(config => {
+                const query = new Float32Array(config.queryBuffer);
+                let queryNormSquared = 0;
+                for (let i = 0; i < dim; i++) {
+                    const value = Number(query[i]) || 0;
+                    queryNormSquared += value * value;
+                }
+                return {
+                    query,
+                    queryInverseNorm: queryNormSquared > 0 ? 1 / Math.sqrt(queryNormSquared) : 0,
+                    limit: Math.max(1, Number(config.limit) || 72),
+                    minSimilarity: Number.isFinite(config.minSimilarity) ? config.minSimilarity : 0.42,
+                    baseline: Number.isFinite(config.baseline) ? config.baseline
+                        : (Number.isFinite(data.baseline) ? data.baseline : 0.30),
+                    nextFirstSeenOrdinal: 0
+                };
+            });
+            if (!queryStates.length) {
+                self.postMessage({ type: 'result', requestId: data.requestId, results: [], resultsByQuery: [] });
+                return;
+            }
+            if (queryStates.length > 4) {
+                throw new Error('Batched semantic queries are limited to four views per scan.');
+            }
+
+            // Keep stable references to the small, bounded query set. Explicit accumulators
+            // avoid repeatedly indexing query-state objects in the document × dimension loop.
+            const queryCount = queryStates.length;
+            const query0 = queryStates[0].query;
+            const query1 = queryStates[1]?.query || null;
+            const query2 = queryStates[2]?.query || null;
+            const query3 = queryStates[3]?.query || null;
+            const dots = new Float64Array(queryCount);
+            const excludeKey = String(data.excludeKey || '');
+
+            // One map entry per card, with independent best-row records for each query.
+            // This avoids up to four Map lookups/insertions per indexed ability document.
+            const bestByCard = new Map();
+            for (const chunk of indexChunks) {
+                if (Number.isFinite(data.generation) && data.generation < latestGeneration) {
+                    self.postMessage({ type: 'result', requestId: data.requestId, results: [], resultsByQuery: [], cancelled: true });
+                    return;
+                }
+                for (let i = 0; i < chunk.count; i++) {
+                    if ((i & 2047) === 0 && Number.isFinite(data.generation) && data.generation < latestGeneration) {
+                        self.postMessage({ type: 'result', requestId: data.requestId, results: [], resultsByQuery: [], cancelled: true });
+                        return;
+                    }
+                    const name = chunk.names[i] || '';
+                    if (!name) continue;
+                    const normalizedName = chunk.normalizedNames?.[i] || normalizeCardName(name);
+                    if (!normalizedName || normalizedName === excludeKey) continue;
+
+                    const vectorOffset = i * dim;
+                    let inverseNorm = chunk.vectorInverseNorms?.[i] || 0;
+                    if (!(inverseNorm > 0)) {
+                        const normSquared = chunk.vectorNormSquares?.[i] || 0;
+                        inverseNorm = normSquared > 0 ? 1 / Math.sqrt(normSquared) : 0;
+                    }
+
+                    dots[0] = 0;
+                    if (queryCount > 1) dots[1] = 0;
+                    if (queryCount > 2) dots[2] = 0;
+                    if (queryCount > 3) dots[3] = 0;
+                    for (let j = 0; j < dim; j++) {
+                        const component = chunk.vectors[vectorOffset + j];
+                        dots[0] += query0[j] * component;
+                        if (query1) dots[1] += query1[j] * component;
+                        if (query2) dots[2] += query2[j] * component;
+                        if (query3) dots[3] += query3[j] * component;
+                    }
+
+                    let perCard = null;
+                    let changed = false;
+                    for (let queryIndex = 0; queryIndex < queryCount; queryIndex++) {
+                        const state = queryStates[queryIndex];
+                        const rawCos = state.queryInverseNorm > 0 && inverseNorm > 0
+                            ? dots[queryIndex] * state.queryInverseNorm * inverseNorm
+                            : 0;
+                        const calibrated = Math.max(0, Math.min(1,
+                            (rawCos - state.baseline) / Math.max(0.05, 1 - state.baseline)
+                        ));
+                        if (calibrated < state.minSimilarity) continue;
+
+                        if (!perCard) perCard = bestByCard.get(normalizedName) || null;
+                        if (!perCard) perCard = new Array(queryCount).fill(null);
+                        const previous = perCard[queryIndex];
+                        if (!previous || calibrated > previous.similarity) {
+                            perCard[queryIndex] = {
+                                name,
+                                id: chunk.ids?.[i] || previous?.id || null,
+                                similarity: calibrated,
+                                firstSeenOrdinal: previous?.firstSeenOrdinal ?? state.nextFirstSeenOrdinal++
+                            };
+                            changed = true;
+                        }
+                    }
+                    if (changed) bestByCard.set(normalizedName, perCard);
+                }
+            }
+
+            const resultsByQuery = queryStates.map((state, queryIndex) => {
+                const topCandidates = [];
+                for (const perQuery of bestByCard.values()) {
+                    const item = perQuery[queryIndex];
+                    if (item) heapPushTop(topCandidates, item, state.limit);
+                }
+                topCandidates.sort((a, b) =>
+                    b.similarity - a.similarity || a.firstSeenOrdinal - b.firstSeenOrdinal
+                );
+                return topCandidates.map(({ firstSeenOrdinal, ...item }) => item);
+            });
+            self.postMessage({ type: 'result', requestId: data.requestId, results: [], resultsByQuery });
+            return;
+        }
+
+        if (data.type !== 'query') return;
 
         const query = new Float32Array(data.queryBuffer);
-        const dim = indexDim;
         let queryNormSquared = 0;
         for (let i = 0; i < dim; i++) {
             const q = Number(query[i]) || 0;
@@ -497,7 +613,7 @@ self.onmessage = async function(event) {
     } catch (error) {
         const message = error?.message || String(error);
         const type = data.type === 'init' ? 'init-error'
-            : data.type === 'query' ? 'query-error'
+            : ['query', 'query-batch'].includes(data.type) ? 'query-error'
             : 'load-error';
         self.postMessage({ type, requestId: data.requestId, error: message });
     }

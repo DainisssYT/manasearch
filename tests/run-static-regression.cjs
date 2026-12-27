@@ -182,10 +182,14 @@ check('binary loading and semantic nearest-neighbour search use the dedicated wo
   assert.match(app, /semanticWorkerRequest\('load-semantic-index'/);
   assert.match(searchWorker, /data\.type === 'load-cards'/);
   assert.match(searchWorker, /data\.type === 'load-semantic-index'/);
-  assert.match(searchWorker, /data\.type !== 'query'/);
+  assert.match(searchWorker, /!ready \|\| !\['query', 'query-batch'\]\.includes\(data\.type\)/);
+  assert.match(searchWorker, /data\.type === 'query-batch'/);
+  assert.match(app, /findFullSemanticMatchesBatch/);
+  assert.match(app, /semanticWorkerRequest\('query-batch'/);
   assert.match(searchWorker, /vectorInverseNorms/);
   assert.match(searchWorker, /heapPushTop/);
   assert.match(searchWorker, /firstSeenOrdinal/);
+  assert.match(app, /findFullSemanticMatchesBatch\(index, queryJobs, currentSourceCard\.name\)/);
   assert.match(searchWorker, /dot \+= query\[j\] \* chunk\.vectors\[vectorOffset \+ j\]/);
   assert.doesNotMatch(searchWorker, /Array\.from\(bestByCard\.values\(\)\)\s*\.sort/);
 });
@@ -535,7 +539,7 @@ check('developer inspector observes the production pipeline without changing sco
   assert.match(liveSearchBenchmarkRunner, /manasearch-live-search-benchmark-v1/);
   assert.match(liveSearchBenchmarkRunner, /benchmarkFullyMeasured/);
   assert.match(liveSearchBenchmarkWorkflow, /name: ManaSearch Paired Performance Comparison/);
-  assert.match(liveSearchBenchmarkWorkflow, /ref: 304f591ca0b45f92030eb2f5db9f22869e7d70d0/);
+  assert.match(liveSearchBenchmarkWorkflow, /ref: e7cbd3f55ca7959c5484fa0507470a6dda12a0a5/);
   assert.match(liveSearchBenchmarkWorkflow, /MANASEARCH_BENCHMARK_BASELINE/);
   assert.match(liveSearchBenchmarkWorkflow, /MANASEARCH_COMPARISON_RUNS: 3/);
   assert.match(liveSearchBenchmarkWorkflow, /run-performance-comparison\.cjs/);
