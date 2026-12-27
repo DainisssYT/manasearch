@@ -540,18 +540,18 @@ check('developer inspector observes the production pipeline without changing sco
   assert.match(liveSearchBenchmarkWorkflow, /MANASEARCH_COMPARISON_RUNS: 3/);
   assert.match(liveSearchBenchmarkWorkflow, /run-performance-comparison\.cjs/);
   assert.match(liveSearchBenchmarkWorkflow, /upload-artifact@v6/);
-  assert.match(liveSearchBenchmarkWorkflow, /run-semantic-worker-performance-comparison\\.cjs/);
-  assert.match(liveSearchBenchmarkWorkflow, /semantic-worker-comparison\\.json/);
-  assert.match(semanticWorkerPerformanceRunner, /semantic-index\\.bin/);
-  assert.match(searchWorker, /new Int8Array\\(buffer, namesEnd, vectorsBytes\\)/);
-  assert.match(searchWorker, /const vectorCopy = vectors\\.slice\\(\\)/);
+  assert.ok(liveSearchBenchmarkWorkflow.includes('run-semantic-worker-performance-comparison.cjs'));
+  assert.ok(liveSearchBenchmarkWorkflow.includes('semantic-worker-comparison.json'));
+  assert.ok(semanticWorkerPerformanceRunner.includes('semantic-index.bin'));
+  assert.ok(searchWorker.includes('new Int8Array(buffer, namesEnd, vectorsBytes)'));
+  assert.ok(searchWorker.includes('const vectorCopy = vectors.slice()'));
 
 });
 
 check('semantic worker keeps the fetched vector region as a view instead of allocating a redundant full-size copy', () => {
-  assert.match(searchWorker, /new Int8Array\\(buffer, namesEnd, vectorsBytes\\)/);
-  assert.match(searchWorker, /const vectorCopy = vectors\\.slice\\(\\)/);
-  assert.doesNotMatch(searchWorker, /const vectorBuffer = buffer\\.slice\\(namesEnd, namesEnd \\+ vectorsBytes\\)/);
+  assert.ok(searchWorker.includes('new Int8Array(buffer, namesEnd, vectorsBytes)'));
+  assert.ok(searchWorker.includes('const vectorCopy = vectors.slice()'));
+  assert.ok(!searchWorker.includes('const vectorBuffer = buffer.slice(namesEnd, namesEnd + vectorsBytes)'));
 });
 
 check('semantic worker response envelopes are normalized before array-based result merging', () => {
