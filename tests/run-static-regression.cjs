@@ -177,7 +177,7 @@ check('binary loading and semantic nearest-neighbour search use the dedicated wo
   assert.match(app, /semanticWorkerRequest\('load-semantic-index'/);
   assert.match(searchWorker, /data\.type === 'load-cards'/);
   assert.match(searchWorker, /data\.type === 'load-semantic-index'/);
-  assert.match(searchWorker, /data\.type !== 'query'/);
+  assert.match(searchWorker, /!ready \|\| !\['query', 'query-batch'\]\.includes\(data\.type\)/);
   assert.match(searchWorker, /data\.type === 'query-batch'/);
   assert.match(app, /findFullSemanticMatchesBatch/);
   assert.match(searchWorker, /vectorInverseNorms/);
